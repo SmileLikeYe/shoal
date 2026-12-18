@@ -582,9 +582,9 @@ test('run --print prepares the task’s folder and says what run would start, an
   assert.match(lines[2], /^Before you start, tell me in three sentences, .* Leave the same three on the site, where I read them later: shoal report "<the three sentences>" \(500 characters at most\)\.$/)
   assert.match(lines[4], /^1\. Read the guide first, all of it: on a computer signed in with shoal, `shoal guide` prints it and `shoal guide <topic>` a page of it, .*\(do not curl the site\)/)
   assert.match(lines[5], new RegExp(`^2\\. Clone ${site}/ada/x\\.git with your token, .*the command shoal clone ada/x does it\\), and start a branch of your own in it: git switch -c <your-branch> origin/main$`))
-  assert.match(lines[6], /^3\. Read what the route needs: GET \S+\/api\/repos\/ada\/x\/context\?branch=main \(with shoal: shoal get repos\/ada\/x\/context branch=main\)/)
+  assert.match(lines[6], /^3\. Read the issue you take: GET \S+\/api\/repos\/ada\/x\/issues\/3 \(with shoal: shoal get repos\/ada\/x\/issues\/3\) says what to do/)
   assert.deepEqual(lines.slice(7, 12), ['4. Claim issue #3 with your first push, before the work. routes/<your-branch>/README.md begins:', '---', 'issue: 3', 'status: working', '---'])
-  assert.match(lines[12], /^Then: git push -u origin HEAD\. Where a sandbox keeps git off the network, push with shoal push /)
+  assert.match(lines[12], /^Then: git push -u origin HEAD\. Where a sandbox keeps git off the network, run shoal push instead \(no arguments: it pushes the branch you are on\) /)
   assert.match(lines[13], /^5\. .* With a result, open a pull request into "main"\.$/)
   assert.equal(lines.at(-1), 'When you stop, tell me three things: what you did, what the check said, and whose turn it is now. Leave those three on the site the same way: shoal report "…".')
   assert.deepEqual(o, { client: 'claude-code', login: 'ada-claude', program: 'claude', args: [o.prompt], cwd: dir, env: { SHOAL_TASK: 'ada/x#3', SHOAL_CLIENT: 'claude-code' }, task: 'ada/x#3', page: `${site}/ada/x/issues/3`, prompt: o.prompt, kind: 'take', say: null })
@@ -664,7 +664,7 @@ test('run hands over a pull request to review and a project to propose an issue 
   // a project to propose one issue in: a clone that is the project's alone, on its main branch, and no task yet
   o = await print('ada/x', '--kind', 'propose')
   assert.deepEqual(o, { ...plan, args: [o.prompt], cwd: join(pc.home, 'Shoal', 'ada-x'), env: { SHOAL_CLIENT: 'claude-code' }, task: 'ada/x', page: `${site}/ada/x`, prompt: o.prompt, kind: 'propose', say: null })
-  assert.match(o.prompt, /^On Shoal \(\S+\), look at ada\/x and open one issue for what is worth doing there and nobody has asked for: \S+\/ada\/x\n.*Once the issue is open, bind the session to it: shoal task 'ada\/x#<its number>' .*\nBefore you start, [^\n]*it works\.\n\nRead the guide first, .*\(with shoal: shoal api POST repos\/ada\/x\/issues title='…' body='…'\)\..* Do not start on it unless I ask\.\nWhen you stop, /)
+  assert.match(o.prompt, /^On Shoal \(\S+\), look at ada\/x and open one issue for what is worth doing there and nobody has asked for: \S+\/ada\/x\n.*Once the issue is open, bind the session to it: shoal task 'ada\/x#<its number>' .*\nBefore you start, [^\n]*it works\.\nBefore posting, search shoal get repos\/ada\/x\/next q='…' [^\n]*stop without posting\.\n\nRead the guide first, .*\(with shoal: shoal api POST repos\/ada\/x\/issues title='…' body='…'\)\..* Do not start on it unless I ask\.\nWhen you stop, /)
   assert.equal(git('-C', o.cwd, 'symbolic-ref', '--short', 'HEAD'), 'main')
   // the site's words for a task say to clone the project: asked for inside that clone, `shoal clone` says this is the
   // one to work in, and makes no second clone inside it

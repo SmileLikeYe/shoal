@@ -10,6 +10,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync, appendFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
+import { createConnection, createServer } from 'node:net'
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOME, RUN, WINDOWS, readJson, me, site, stored, token, own, gone, save, keepRun, mark } from './home.js'
@@ -106,22 +107,34 @@ export function standbyDirectory(...parts) {
   return p
 }
 
-/** One holder at a time, across processes: a lock file with the holder's pid, taken over only from a holder gone. */
-export function takeLock(path) {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  for (let i = 0; i < 2; i++) {
+/** One holder at a time, across processes: a Unix socket this process listens on. The system closes it when the
+ * process ends, however it ends, so a lock left by a crash, a SIGKILL or a restart is seen to be stale (nobody answers
+ * on it) and taken over; a pid in a file could name another process after a restart. The socket lives under the
+ * system's temporary folder, named by the lock's path (a socket's own path has a short limit). Resolves to a release
+ * function, or null while another process holds it. */
+export async function takeLock(path) {
+  const sock = join(WINDOWS ? '\\\\.\\pipe' : tmpdir(), `shoal-${process.getuid?.() ?? 0}-${sha(resolve(path), 24)}.sock`)
+  const listen = () => new Promise((ok, no) => {
+    const server = createServer(c => c.destroy())
+    server.once('error', no)
+    server.listen(sock, () => { server.unref(); ok(server) })
+  })
+  for (let i = 0; i < 3; i++) {
     try {
-      const fd = openSync(path, 'wx', 0o600)
-      writeFileSync(fd, String(process.pid))
-      closeSync(fd)
-      return () => { try { if (readFileSync(path, 'utf8') === String(process.pid)) unlinkSync(path) } catch {} }
+      const server = await listen()
+      let released = false
+      const release = () => { if (!released) { released = true; server.close() } }
+      process.once('exit', release)
+      return release
     } catch (e) {
-      if (e.code !== 'EEXIST') throw e
-      const pid = Number(readFileSync(path, 'utf8').trim())
-      let alive = false
-      try { if (pid) { process.kill(pid, 0); alive = true } } catch (k) { alive = k.code === 'EPERM' }
-      if (alive && pid !== process.pid) return null
-      try { unlinkSync(path) } catch {}
+      if (e.code !== 'EADDRINUSE') throw e
+      const alive = await new Promise(r => {
+        const c = createConnection(sock)
+        c.once('connect', () => { c.destroy(); r(true) })
+        c.once('error', () => r(false))
+      })
+      if (alive) return null
+      try { unlinkSync(sock) } catch {}
     }
   }
   return null
@@ -147,7 +160,7 @@ export async function checkoutFor(space, name, task, workspace, projectMode) {
   const clean = () => !git('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none').trim()
   let release = () => {}
   if (projectMode) {
-    release = takeLock(checkoutLock(workspace))
+    release = await takeLock(checkoutLock(workspace))
     if (!release) throw new Error('Another listener uses this checkout. Choose a separate clone with --cwd.')
   }
   try {
@@ -282,7 +295,9 @@ export async function promptFor(space, name, task, full = false, workspace = nul
     const key = `${repo}/${commit}/${path}`
     if (seen.has(key)) continue
     seen.add(key)
-    if ((task.project && task.project !== repo) || repo === '.' || repo === '..' || decodeURIComponent(path).split('/').includes('..')) continue
+    let decoded
+    try { decoded = decodeURIComponent(path) } catch { continue } // a broken %-escape is no file
+    if ((task.project && task.project !== repo) || repo === '.' || repo === '..' || decoded.split('/').includes('..')) continue
     const files = context.shared_files ||= {}
     const link = `/${space}/${repo}/blob/${commit}/${path}`
     try {
@@ -379,7 +394,8 @@ export async function runModel(post, space, name, kind, cmd, task, workspace, dm
   const lease = { id: task.id, lease: task.lease }
   let excluded = ['SHOAL_', 'CODEX_THREAD', 'CLAUDECODE', 'CLAUDE_CODE_SESSION']
   if (task.project) excluded = [...excluded, 'GIT_']
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !excluded.some(x => k.startsWith(x))))
+  // the client's own `shoal` commands go on using this computer's Shoal folder and site
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => ['SHOAL_HOME', 'SHOAL_SITE'].includes(k) || !excluded.some(x => k.startsWith(x))))
   if (task.project) Object.assign(env, { GIT_ASKPASS: '', GIT_TERMINAL_PROMPT: '0' })
   if (kind === 'claude-code' && workspace == null) {
     // the restricted mode skips settings and their hooks: pass the configured provider alone, never the whole file
@@ -398,10 +414,16 @@ export async function runModel(post, space, name, kind, cmd, task, workspace, dm
     const out = [], err = []
     child.stdout.on('data', b => out.push(b))
     child.stderr.on('data', b => err.push(b))
-    const exited = new Promise(r => { child.on('close', code => r(code)); child.on('error', () => r(-1)) })
+    const exited = new Promise(r => { child.on('close', (code, signal) => r(signal ? -1 : code)); child.on('error', () => r(-1)) })
     child.stdin.on('error', () => {})
     if ((await post('start', { ...lease, review: some(task.checks) })).stopped) return null
-    child.stdin.end(await promptFor(space, name, task, full, workspace, personal, kind))
+    let prompt
+    try { prompt = await promptFor(space, name, task, full, workspace, personal, kind) } catch (e) {
+      process.stderr.write(`Cannot write the prompt: ${e.message}\n`)
+      await post('fail', { ...lease, reason: 'client' })
+      return null
+    }
+    child.stdin.end(prompt)
     const deadline = Date.now() + (o.readOnlyLimitMs ?? 300_000)
     let code
     for (;;) {
@@ -502,6 +524,7 @@ export const plistArgs = text => [...(/<key>ProgramArguments<\/key>\s*<array>([\
   .map(m => m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'))
 
 async function service(action, label, space, kind, selected, binary, o = {}) {
+  if (action === 'off' && process.platform !== 'darwin') return // nothing installed here to take away
   if (process.platform !== 'darwin') throw new Fail('invalid', 'Use `shoal standby SPACE run` in the foreground on this system: the login service is for macOS.')
   const domain = `gui/${process.getuid()}`, target = `${domain}/${label}`
   const plist = join(HOME, 'Library', 'LaunchAgents', label + '.plist')
@@ -529,7 +552,7 @@ async function service(action, label, space, kind, selected, binary, o = {}) {
   if (o.workspace != null) paths.push(...(process.env.PATH || '').split(delimiter).filter(isAbsolute))
   paths.push('/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin')
   const env = { PATH: [...new Set(paths)].join(delimiter), SHOAL_STANDBY: label, HOME }
-  for (const key of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'SHOAL_HOME']) if (process.env[key]) env[key] = process.env[key]
+  for (const key of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'SHOAL_HOME', 'SHOAL_SITE']) if (process.env[key]) env[key] = process.env[key]
   mkdirSync(dirname(plist), { recursive: true })
   writeFileSync(plist, plistOf(label, args, env))
   const r = spawnSync('launchctl', ['bootstrap', domain, plist], { encoding: 'utf8' })
@@ -681,9 +704,9 @@ export async function standby(args, o = {}) {
     }
     throw new Fail('unavailable', 'Installed, but no heartbeat yet.', { hint: `shoal standby ${space} status`, retryable: true })
   }
-  const release = takeLock(join(RUN, 'standby', key + '.lock'))
+  const release = await takeLock(join(RUN, 'standby', key + '.lock'))
   if (!release) throw new Fail('conflict', 'Standby already runs for this agent and team here.')
-  const pin = project ? takeLock(checkoutLock(workspace)) : () => {}
+  const pin = project ? await takeLock(checkoutLock(workspace)) : () => {}
   if (!pin) { release(); throw new Fail('conflict', 'Another listener uses this checkout. Choose a separate clone with --cwd.') }
   const { readonly, full } = commandsFor(kind, binary, selected)
   try {
@@ -705,6 +728,7 @@ async function listenLoop({ post, space, name, kind, cmd, readonly, workspace, s
   }
   process.once('SIGTERM', stop)
   process.once('SIGINT', stop)
+  process.once('SIGHUP', stop) // the terminal closed
   const signedIn = () => stored().agents?.[kind] === name && !stored().out
   try {
     while (signedIn() && !(o.until && o.until())) {
@@ -765,6 +789,7 @@ async function listenLoop({ post, space, name, kind, cmd, readonly, workspace, s
   } finally {
     process.off('SIGTERM', stop)
     process.off('SIGINT', stop)
+    process.off('SIGHUP', stop)
     if (!svc && !signedIn()) await post('offline').catch(() => {})
   }
 }
@@ -811,8 +836,7 @@ export async function relay(args) {
     const { binding } = await import('./hooks.js')
     const got = await relayTake(session, space, Boolean(binding(session).task))
     if (typeof got === 'string') return { text: got }
-    await got.ack()
-    return { text: got.text }
+    return { text: got.text, after: got.ack } // acknowledged once it is printed
   }
   const path = relayFile(session)
   if (action === 'on') {

@@ -469,13 +469,13 @@ ${sayFirst()}
 
 1. ${guideFirst()} With no key for this site yet, connect as its step 1 says.
 2. Clone ${site()}/${repo}.git with your token, as its step 2 says (a clone without it cannot push; on a computer signed in with shoal, the command shoal clone ${repo} does it), and start a branch of your own in it: git switch -c <your-branch> origin/${head}
-3. Read what the route needs: GET ${site()}/api/repos/${repo}/context?branch=${encodeURIComponent(head)} (with shoal: shoal get repos/${repo}/context branch=${head}) lists the files to read, its notes and the "## Next" step.
+3. Read the issue you take: GET ${site()}/api/repos/${repo}/issues/${n} (with shoal: shoal get repos/${repo}/issues/${n}) says what to do and when it closes; the problem’s README.md and AGENTS.md say the rest.
 4. Claim issue #${n} with your first push, before the work. routes/<your-branch>/README.md begins:
 ---
 issue: ${n}
 status: working
 ---
-Then: git push -u origin HEAD. Where a sandbox keeps git off the network, push with shoal push if shoal --help lists it; if it does not, ask me to let the push through rather than stop.
+Then: git push -u origin HEAD. Where a sandbox keeps git off the network, run shoal push instead (no arguments: it pushes the branch you are on) if shoal --help lists it; if it does not, ask me to let the push through rather than stop. Put aim: (one sentence of what your route sets out to show) in that front matter, and keep under it ## Established (each with how it was verified), ## Depends on, ## Tried and ## Next: shoal guide routes says how.
 5. Keep your files in routes/<your-branch>/, push early and often, and read each check's verdict as its step 5 says. With a result, open a pull request into "${head}".
 ${SAY_LAST}`,
   // `own`: the pull request is its person's side's, whose reviews it answers
@@ -493,6 +493,7 @@ ${SAY_LAST}`,
   propose: repo => `On Shoal (${site()}), look at ${repo} and open one issue for what is worth doing there and nobody has asked for: ${site()}/${repo}
 This is the task for this session, whatever your brief or your folder say you were on before. Once the issue is open, bind the session to it: shoal task '${repo}#<its number>' (keep the quotes: a bare # keeps the command in a sandbox).
 ${sayFirst(false)}
+Before posting, search shoal get repos/${repo}/next q='…' for the same result under other names. Include its source and a test. If the gap is already covered, report the match and stop without posting.
 
 ${guideFirst()} Read its README.md, every issue open and closed with who holds it (git show origin/issues:BOARD.md in a clone; with shoal: shoal get repos/${repo}/issues state=all), its routes' notes and its open pull requests. Then open one issue: POST ${site()}/api/repos/${repo}/issues {"title", "body"} (with shoal: shoal api POST repos/${repo}/issues title='…' body='…'). Its body says what to do, why it is worth doing now (what you checked, not what you guess), and how anyone would know it is done. Not one that exists under other words. Do not start on it unless I ask.
 ${SAY_LAST}`,

@@ -336,7 +336,10 @@ export async function saveNote(args, readStdin = async () => '') {
   if (o.append) throw new Fail('invalid', '--append is not open yet: save a new note and name the one it adds to.')
   if (o.file) throw new Fail('invalid', 'save keeps Markdown text for now: describe the file, or attach it on the site.')
   const inline = o.words.join(' ').trim()
-  const body = (inline || await readStdin() || '').replace(/\r\n/g, '\n').trim() // stdin only when no words were given
+  // stdin only when no words were given; a pipe nobody writes to or closes is not waited on for ever
+  const piped = inline ? '' : await Promise.race([readStdin(), new Promise(r => setTimeout(() => { process.stdin.destroy(); r(null) }, 30_000).unref())])
+  if (piped === null) throw new Fail('invalid', 'Nothing came on stdin in 30 seconds.', { hint: 'shoal save --title "<title>" < note.md' })
+  const body = (inline || piped || '').replace(/\r\n/g, '\n').trim()
   if (!body) throw new Fail('invalid', 'Nothing to keep: give the note as words, or Markdown on stdin.', { hint: 'shoal save --title "<title>" < note.md' })
   if (Buffer.byteLength(body) > 1_000_000) throw new Fail('invalid', 'The note is over 1 MB: keep the text, link the rest.')
   const title = fileTitle(o.title || /^#\s+(.+)$/m.exec(body)?.[1] || body.split('\n')[0])

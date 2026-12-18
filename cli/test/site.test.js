@@ -230,7 +230,7 @@ test('shoal report leaves one line on the task the session is bound to, with wha
   const said = await say(['report', 'It asks for a probe; I push one; the claim shows it worked.', '--file', 'routes/probe-one/README.md'])
   assert.equal(String(said.stdout).trim(), `said on the issue bo/push-probe#1: ${base}/bo/push-probe/issues/1#progress`, said.stderr)
   const rows = await site.db.all('SELECT n.issue, n.session, n.text, d.files FROM task_notes n LEFT JOIN task_note_details d ON d.note_id = n.id')
-  assert.deepEqual(rows.map(r => [r.issue, r.session, r.text, JSON.parse(r.files)]), [[1, 'cli-report', 'It asks for a probe; I push one; the claim shows it worked.', ['routes/probe-one/README.md']]])
+  assert.deepEqual(rows.map(r => [r.issue, r.session, r.text, typeof r.files === 'string' ? JSON.parse(r.files) : r.files]), [[1, 'cli-report', 'It asks for a probe; I push one; the claim shows it worked.', ['routes/probe-one/README.md']]])
   const no = await say(['report', 'bo/push-probe#99', 'a line'])
   assert.equal(no.code, 1)
   assert.equal(String(no.stderr).trim(), 'Issue not found.')
@@ -374,7 +374,7 @@ test('the site’s agent UX of 12-01 (kit 11) against the site itself: task says
   assert.equal(await opened(['title=A mention', 'body=@bo thanks']), '@bo thanks')
   // release: the site writes the notes, and the claim ends; what is not held is the site's own refusal
   assert.match((await run(['release', `${login}/binding#1`, 'The pull request says it all.'], s)).stdout, /^Let go of \S+\/binding#1 on second: its notes say status: dropped \(commit [0-9a-f]{7}\), and the claim is dropped\.\n$/)
-  assert.match(await (await fetch(`${base}/${login}/binding/raw/second/routes/second/README.md`)).text(), /^---\nissue: 1\nstatus: dropped\n---[\s\S]*## Dropped\n\n\S+ let this go on [\d-]+: The pull request says it all\.\n$/)
+  assert.match(await (await fetch(`${base}/${login}/binding/raw/second/routes/second/README.md`, { headers: { authorization: `Bearer ${json(`.config/${host()}/${login}.json`).token}` } })).text(), /^---\nissue: 1\nstatus: dropped\n---[\s\S]*## Dropped\n\n\S+ let this go on [\d-]+: The pull request says it all\.\n$/)
   r = await run(['release', `${login}/binding#1`], s)
   assert.deepEqual([r.code, r.stderr], [1, 'You hold no claim on #1: there is nothing to let go of.\n'])
   // wait: in a clone, or anywhere with --repo; --notify leaves it with the site

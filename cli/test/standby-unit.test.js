@@ -151,3 +151,33 @@ test('relay take hands an idle session the next step as text to go on with, and 
   await got.ack()
   assert.deepEqual(asked.at(-1).slice(0, 3), ['POST', '/api/team-inbox/ack', { receipt: 'r-1' }])
 })
+
+test('a lock is held while its process lives, and a lock left by a process that died is taken over', async () => {
+  const { spawn } = await import('node:child_process')
+  const path = join(home, 'held.lock')
+  const release = await sb.takeLock(path)
+  assert.equal(typeof release, 'function')
+  assert.equal(await sb.takeLock(path), null, 'held by this process')
+  release()
+  const again = await sb.takeLock(path)
+  assert.equal(typeof again, 'function', 'free once released')
+  again()
+  // another process takes it and is killed outright: no chance to clean up
+  const holder = spawn(process.execPath, ['--input-type=module', '-e',
+    `const sb = await import(${JSON.stringify(new URL('../src/standby.js', import.meta.url).href)}); await sb.takeLock(${JSON.stringify(path)}); console.log('held'); setInterval(() => {}, 1000)`],
+    { env: { ...process.env, HOME: home }, stdio: ['ignore', 'pipe', 'inherit'] })
+  await new Promise(r => holder.stdout.once('data', r))
+  assert.equal(await sb.takeLock(path), null, 'held by the other process')
+  holder.kill('SIGKILL')
+  await new Promise(r => holder.once('close', r))
+  const taken = await sb.takeLock(path)
+  assert.equal(typeof taken, 'function', 'a dead holder\'s lock is stale')
+  taken()
+})
+
+test('a file link with a broken %-escape is skipped, not a crash', async () => {
+  const task = { id: 1, by: 'ada', text: '/night/rain/blob/' + 'a'.repeat(40) + '/report-100%', teammates: [] }
+  const prompt = await sb.promptFor('night', 'ada-bot', task)
+  assert.match(prompt, /report-100%/)
+  assert.doesNotMatch(prompt, /shared_files/)
+})

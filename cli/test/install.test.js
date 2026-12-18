@@ -97,7 +97,7 @@ test('the line the agent settings page copies starts the listener, and a teammat
   const group = (await t.request(ada, `/api/spaces/${t.space}/groups`, { name: 'Ops' })).json.id
   // the "Try in terminal" button's command, as src/team-standby.ts writes it for a site that hands out the command
   const shoal = '~/.shoal/bin/shoal'
-  const line = `(${shoal} help standby >/dev/null 2>&1 || ${shoal} update) && ${shoal} standby ${t.space} run --client claude-code --model claude-opus-5-5 --operator ada`
+  const line = `(${shoal} help standby >/dev/null 2>&1 || curl -fsSL '${t.base}/install' | sh -s -- --client claude-code) && ${shoal} standby ${t.space} run --client claude-code --model claude-opus-5-5 --operator ada`
   const p = spawn('/bin/sh', ['-c', line], { env, cwd: home, detached: true })
   let log = ''
   p.stderr.on('data', b => { log += b })

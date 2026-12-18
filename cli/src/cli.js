@@ -148,7 +148,9 @@ export async function main(argv) {
       if (cmd === 'standby' || cmd === 'relay') {
         const sb = await import('./standby.js'), json = args.includes('--json'), words = args.filter(a => a !== '--json')
         const r = cmd === 'standby' ? await sb.standby(words) : await sb.relay(words)
-        return r.status ? out.done(json, r.status, json ? '' : JSON.stringify(r.status)) : out.done(json, { text: r.text }, r.text)
+        const code = r.status ? out.done(json, r.status, json ? '' : JSON.stringify(r.status)) : out.done(json, { text: r.text }, r.text)
+        if (r.after) await r.after()
+        return code
       }
       return await t.saveNote(args, stdin)
     } catch (e) { return out.failed(e, args.includes('--json')) }

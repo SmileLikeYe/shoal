@@ -25,7 +25,7 @@ export function installSelf() {
   if (!process.env.SHOAL_CLI_LINK && real(PKG) !== real(HERE)) {
     const next = `${HERE}.${process.pid}.new`
     rmSync(next, { recursive: true, force: true })
-    cpSync(PKG, next, { recursive: true, filter: s => !/[\\/](node_modules|test|\.git)([\\/]|$)/.test(s.slice(PKG.length)) })
+    cpSync(PKG, next, { recursive: true, filter: s => !/[\\/](node_modules|test|fixtures|\.git)([\\/]|$)/.test(s.slice(PKG.length)) })
     rmSync(HERE, { recursive: true, force: true })
     renameSync(next, HERE)
   }

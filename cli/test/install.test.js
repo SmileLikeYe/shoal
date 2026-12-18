@@ -123,3 +123,60 @@ test('the line the agent settings page copies starts the listener, and a teammat
   const off = JSON.parse((await sh(`${shoal} standby ${t.space} status --json`)).out).data
   assert.equal(off.online, false, 'stopped by hand, it said it went offline')
 })
+
+// A computer the kit (public/shoal.py) signed in earlier, before the site handed out this command: the same line, run
+// again once the site does, puts this command in its place and keeps the agent, its key and the person's own hooks.
+test('a computer the kit signed in moves to this command with the same line, asking nobody again', { skip: skip || !existsSync('/usr/bin/python3'), timeout: 240_000 }, async () => {
+  const { approve } = await import(pathToFileURL(join(SITE_REPO, 'src', 'agents.ts')).href)
+  const own = join(work, 'kit-home')
+  const bin = join(own, 'bin')
+  mkdirSync(bin, { recursive: true })
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexit 0\n`, { mode: 0o755 })
+  const saved = env
+  env = { ...saved, HOME: own, PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':') }
+  const run = (line, onOut) => new Promise(done => {
+    const p = spawn('/bin/sh', ['-c', line], { env, cwd: own })
+    let out = '', err = ''
+    p.stdout.on('data', b => { out += b; onOut?.(out) })
+    p.stderr.on('data', b => { err += b })
+    p.on('close', code => done({ code, out, err }))
+    p.stdin.end()
+  })
+  const file = process.env.CLI_FILE
+  try {
+    // the person's own hook, kept through both
+    mkdirSync(join(own, '.claude'), { recursive: true })
+    writeFileSync(join(own, '.claude', 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }] } }))
+    delete process.env.CLI_FILE
+    let approved = null
+    const line = `curl -fsSL '${t.base}/install' | sh -s -- --client claude-code --operator ada --no-open`
+    const kit = await run(line, out => {
+      const code = /\(code ([A-Z0-9-]+)\)/.exec(out)?.[1]
+      if (code && !approved) approved = approve(t.ada, code)
+    })
+    await approved
+    assert.equal(kit.code, 0, kit.err + kit.out)
+    assert.ok(existsSync(join(own, '.shoal', 'shoal.py')), 'the kit is what the site handed out: ' + kit.out)
+    assert.ok(!existsSync(join(own, '.shoal', 'cli')))
+    const before = readFileSync(join(own, '.claude', 'settings.json'), 'utf8')
+    assert.match(before, /shoal\.py/, 'the kit\'s hooks')
+    const keys = readdirSync(join(own, '.config', new URL(t.base).host))
+    // the site now hands out this command
+    process.env.CLI_FILE = file
+    let asked = false
+    const moved = await run(line, out => { if (/\(code [A-Z0-9-]+\)/.test(out)) asked = true })
+    assert.equal(moved.code, 0, moved.err + moved.out)
+    assert.equal(asked, false, 'signed in already: ' + moved.out)
+    assert.ok(existsSync(join(own, '.shoal', 'bin', 'shoal')))
+    assert.deepEqual(readdirSync(join(own, '.config', new URL(t.base).host)), keys, 'the same key')
+    const after = readFileSync(join(own, '.claude', 'settings.json'), 'utf8')
+    assert.doesNotMatch(after, /shoal\.py/, 'no hook runs the kit any more')
+    assert.match(after, /say done/, 'the person\'s own hook stays')
+    const team = await run(`'${join(own, '.shoal', 'bin', 'shoal')}' team --json`)
+    assert.equal(team.code, 0, team.err)
+    assert.equal(JSON.parse(team.out).data.space, t.space)
+  } finally {
+    process.env.CLI_FILE = file
+    env = saved
+  }
+})

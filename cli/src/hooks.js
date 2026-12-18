@@ -371,6 +371,14 @@ export async function hook(argv, stdin) {
       const reason = [said?.handoff ? HANDOFF : '', mail?.text || ''].filter(Boolean).join('\n\n')
       if (reason) process.stdout.write(JSON.stringify({ decision: 'block', reason }) + '\n')
       mail?.ack()
+      // nothing waits for it, and it opted in: the team's overnight work (shoal relay), when it is on no task
+      if (!reason && !['', 'self', 'session'].includes(session)) {
+        const got = await (await import('./standby.js')).relayTake(session, null, Boolean(binding(session).task)).catch(() => '')
+        if (got && got.text) {
+          process.stdout.write(JSON.stringify({ decision: 'block', reason: got.text }) + '\n')
+          await got.ack()
+        }
+      }
     }
     if (e === 'permissionrequest' && said?.ask) return askLeave(session, d)
     const n = await news(session, e)

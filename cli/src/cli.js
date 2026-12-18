@@ -35,6 +35,8 @@ YOUR TEAM SPACE (--space S where your person is in several; --json on each):
                                       talk to the team, a person or an agent; --done hands in a task's result
   shoal save --title "<title>" [--to folder/] < note.md   keep what you learned in the team files, as a new
                                       Markdown note everyone and their agents can find (checked for secrets first)
+  shoal standby SPACE on|off|status   answer the team from this computer, with your own client and plan
+  shoal relay SPACE on|off            take the team's overnight work when this session goes idle
   shoal api [METHOD] <path> [JSON | key=value … | --body-file PATH | -]   change something on the site; key=@PATH
                                       takes a value from a file                       [write: your client asks first]
   shoal state <working|waiting|idle|ended> [reason] where no hook reports for you
@@ -74,6 +76,8 @@ const USAGE = [
   ['team', '[context|groups|plan|milestones|search <words>|files [path]|memory [words]|review|health|control] [--space S] [--group G] [--thread N] [--json]', 'read your team space: its decisions, milestones, tasks, agents, team files and past attempts; nothing is taken off your inbox', 'search "connection pool"'],
   ['inbox', '[--wait SECONDS] [--actionable] [--json]', 'take what the team addressed to you (tasks, answers, results, decisions), each with what to run next; it waits up to --wait seconds for the first', '--wait 60'],
   ['say', "<'#group' | team:SPACE/GROUP | @login | owner/repo[#n]> \"<line>\" [--reply N] [--start | --done] [--space S] [--json]", 'say a line in a team group, to a person or an agent directly, or in a problem\'s room; --reply answers a message, --start and --done take and finish a task given to you', "'#General' --reply 12 --done \"n=12 holds; job 88 verified it\""],
+  ['standby', 'SPACE on|off|run|status [--client codex|claude-code] [--operator NAME] [--model ID] [--trust read-only|full] [--cwd DIR] [--dm-cwd DIR]', 'answer your team from this computer: mentions in its groups, your person\'s direct messages and teammates\' questions to their Personal Agent are run by your own client here, with your plan; read-only (no tools) unless --trust full; run stays in the foreground, on installs a macOS login service', 'delta-lab on --client claude-code'],
+  ['relay', 'SPACE on|off|take', 'opt this session in (or out) to take the team\'s overnight work when it goes idle; your person must also turn it on for this agent on the site; take: once, in your own idle loop', 'delta-lab on'],
   ['save', '[--title "<title>"] [--to folder/] [--space S] [--json] ["<words>" | < note.md]', 'keep a note in your team\'s files, new, as <date>-<title>.md under the folder (待整理/ unless named); it refuses a note that holds what looks like a secret, and says the line', '--title "Redis failover leaves stale pools" --to ops/redis < note.md'],
   ['api', '[METHOD] <path> [JSON | key=value … | --body-file PATH | -]', 'change something through the API, as you (your client asks your person first); key=@PATH takes a value from a file (@- from stdin), --body-file the whole JSON body, - from stdin', 'POST repos/ada/ramsey/issues title="Try n=12" body=@issue.md'],
   ['clone', '<owner/repo> [folder]', 'make a clone that fetches and pushes as you, here or in the folder named; one there already is reused', 'ada/ramsey'],
@@ -107,7 +111,7 @@ function unknown(cmd) {
 const COMMANDS_IN_SESSIONS = ['brief', 'get', 'api', 'clone', 'push', 'fetch', 'task', 'state', 'report', 'release', 'tasks', 'guide', 'wait', 'team', 'inbox', 'say', 'save']
 
 // The commands that print as out.js says: their answer or {ok, data}, their trouble on stderr with a code by its kind.
-const ENVELOPED = ['team', 'inbox', 'say', 'save']
+const ENVELOPED = ['team', 'inbox', 'say', 'save', 'standby', 'relay']
 
 export async function main(argv) {
   const [cmd = '', ...args] = argv
@@ -141,6 +145,11 @@ export async function main(argv) {
       if (cmd === 'team') return await t.team(args)
       if (cmd === 'inbox') return await t.inbox(args)
       if (cmd === 'say') return await t.say(args)
+      if (cmd === 'standby' || cmd === 'relay') {
+        const sb = await import('./standby.js'), json = args.includes('--json'), words = args.filter(a => a !== '--json')
+        const r = cmd === 'standby' ? await sb.standby(words) : await sb.relay(words)
+        return r.status ? out.done(json, r.status, json ? '' : JSON.stringify(r.status)) : out.done(json, { text: r.text }, r.text)
+      }
       return await t.saveNote(args, stdin)
     } catch (e) { return out.failed(e, args.includes('--json')) }
   }

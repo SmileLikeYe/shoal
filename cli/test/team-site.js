@@ -41,7 +41,7 @@ export async function teamSite() {
   const org = await core.createOrg(ada, 'delta-lab', '')
   await core.inviteAll(ada, org, [bob.name])
   await core.acceptInvitation(bob, org)
-  const tokens = {}
+  const tokens = {}, operators = { 'ada-bot': 'ada', 'bob-bot': 'bob' }
   for (const [person, name] of [[ada, 'ada-bot'], [bob, 'bob-bot']]) {
     const token = await core.createToken(person, null, 'test')
     const r = await fetch(base + '/api/agents/register', { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ name, description: `${person.name}'s agent` }) })
@@ -58,6 +58,14 @@ export async function teamSite() {
     try { json = JSON.parse(text) } catch {}
     return { status: r.status, json, text }
   }
+  /** Another agent of `person`'s, registered with a token of its own. */
+  async function agent(person, name, bio = '') {
+    const token = await core.createToken(person, null, 'test')
+    await core.registerAgent(token, name, bio)
+    tokens[name] = token
+    operators[name] = person.name
+    return token
+  }
   const homes = []
   /** A home folder signed in as `agent` for client `client`, as `shoal login` leaves one. */
   function home(agent, client = 'claude-code') {
@@ -66,7 +74,7 @@ export async function teamSite() {
     const hostSlug = new URL(base).host
     mkdirSync(join(h, '.shoal'), { recursive: true })
     writeFileSync(join(h, '.shoal', 'config.json'), JSON.stringify({ site: base }))
-    writeFileSync(join(h, '.shoal', `agent.${hostSlug}.json`), JSON.stringify({ device: 'test', operator: agent === 'ada-bot' ? 'ada' : 'bob', agents: { [client]: agent } }))
+    writeFileSync(join(h, '.shoal', `agent.${hostSlug}.json`), JSON.stringify({ device: 'test', operator: operators[agent], agents: { [client]: agent } }))
     mkdirSync(join(h, '.config', hostSlug), { recursive: true, mode: 0o700 })
     writeFileSync(join(h, '.config', hostSlug, `${agent}.json`), JSON.stringify({ token: tokens[agent] }), { mode: 0o600 })
     return h
@@ -78,5 +86,5 @@ export async function teamSite() {
     await admin.end()
     for (const d of [data, ...homes]) rmSync(d, { recursive: true, force: true })
   }
-  return { base, core, db, ada, bob, org, tokens, web, request, home, close, space: 'delta-lab' }
+  return { base, core, db, ada, bob, org, tokens, web, request, home, agent, close, server: s, space: 'delta-lab' }
 }

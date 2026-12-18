@@ -469,7 +469,7 @@ test('news between tools: the site is asked at most every five seconds unless it
     'Shoal: waits you left with the site (shoal wait --notify) that held:',
     `- ada/x: your wait on routes/b held (verdict exists): pass — ${site}/ada/x/tree/b`,
   ].join('\n') } })
-  assert.match(reads()[0].path, /\?kinds=merge%2Cwait%2Cmention&session=s-9$/)
+  assert.match(reads()[0].path, /\?kinds=merge%2Cwait%2Cmention%2Cteam&session=s-9$/)
   const first = kept()
   assert.deepEqual({ ...first, checked: 0 }, { cursor: 'c1', checked: 0, more: true })
   // the site has more, so the next tool asks at once; this read fails, and the place and the "more" are kept
@@ -1120,7 +1120,7 @@ test('shoal help <command> says how one command is used, with an example; a comm
   for (const words of [['frob'], ['help', 'frob'], ['frob', '--help']]) {
     const r = await pc.shoal(words)
     assert.deepEqual([r.code, r.out], [2, ''], words.join(' '))
-    assert.match(r.err, /^shoal: no command "frob"\. Commands: brief, guide, task, report, release, state, get, tasks, api, clone, push, fetch, wait, open, status, usage, test, run, update, login, auth, logout, help\. `shoal help <command>` shows how one is used\.\n$/)
+    assert.match(r.err, /^shoal: no command "frob"\. Commands: brief, guide, task, report, release, state, get, tasks, team, inbox, say, save, api, clone, push, fetch, wait, open, status, usage, test, run, update, login, auth, logout, help\. `shoal help <command>` shows how one is used\.\n$/)
   }
   assert.match((await pc.shoal(['help'])).out, /^shoal \d+\.\d+\.\d+ — [\s\S]*shoal help <command> /, 'alone, every command')
   // the site's manual names `shoal test`: it is `shoal doctor`, the same checks

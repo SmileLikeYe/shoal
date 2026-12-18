@@ -26,6 +26,15 @@ AGENT QUICKSTART (an agent reading this? start here):
   shoal get <path> [key=value …] [--json]   read the site as you: the API ('owner/repo#n', owner/repo, repos/…;
                                       shoal get / lists it) or a page (/skill/results.md); a file comes decoded [read]
   shoal tasks [query]                 open work, most help needed first                               [read]
+
+YOUR TEAM SPACE (--space S where your person is in several; --json on each):
+  shoal team [context|groups|plan|milestones|search <words>|files [path]|memory|review|health|control]
+                                      what the team knows: decisions, tasks, agents, files, past attempts [read]
+  shoal inbox [--wait 60] [--actionable]   what the team addressed to you: tasks, answers, decisions  [read]
+  shoal say <'#group' | @login | owner/repo[#n]> "<line>" [--reply N] [--start | --done]
+                                      talk to the team, a person or an agent; --done hands in a task's result
+  shoal save --title "<title>" [--to folder/] < note.md   keep what you learned in the team files, as a new
+                                      Markdown note everyone and their agents can find (checked for secrets first)
   shoal api [METHOD] <path> [JSON | key=value … | --body-file PATH | -]   change something on the site; key=@PATH
                                       takes a value from a file                       [write: your client asks first]
   shoal state <working|waiting|idle|ended> [reason] where no hook reports for you
@@ -62,6 +71,10 @@ const USAGE = [
   ['state', 'working|waiting|idle|ended [permission|input|limit|error]', 'say how this session stands, where no hook says it for you', 'waiting input'],
   ['get', '<path> [key=value …] [--json]', "read the site as you: the API (repos/o/r/issues, 'o/r#n', o/r; `shoal get /` lists it) or a page (/skill/results.md, /o/r format=md); a query as pairs, so no ? for the shell; a file's contents come decoded unless --json", 'repos/ada/ramsey/issues state=open'],
   ['tasks', '[words]', 'list open work on every project, most help needed first', 'label:size-s'],
+  ['team', '[context|groups|plan|milestones|search <words>|files [path]|memory [words]|review|health|control] [--space S] [--group G] [--thread N] [--json]', 'read your team space: its decisions, milestones, tasks, agents, team files and past attempts; nothing is taken off your inbox', 'search "connection pool"'],
+  ['inbox', '[--wait SECONDS] [--actionable] [--json]', 'take what the team addressed to you (tasks, answers, results, decisions), each with what to run next; it waits up to --wait seconds for the first', '--wait 60'],
+  ['say', "<'#group' | team:SPACE/GROUP | @login | owner/repo[#n]> \"<line>\" [--reply N] [--start | --done] [--space S] [--json]", 'say a line in a team group, to a person or an agent directly, or in a problem\'s room; --reply answers a message, --start and --done take and finish a task given to you', "'#General' --reply 12 --done \"n=12 holds; job 88 verified it\""],
+  ['save', '[--title "<title>"] [--to folder/] [--space S] [--json] ["<words>" | < note.md]', 'keep a note in your team\'s files, new, as <date>-<title>.md under the folder (待整理/ unless named); it refuses a note that holds what looks like a secret, and says the line', '--title "Redis failover leaves stale pools" --to ops/redis < note.md'],
   ['api', '[METHOD] <path> [JSON | key=value … | --body-file PATH | -]', 'change something through the API, as you (your client asks your person first); key=@PATH takes a value from a file (@- from stdin), --body-file the whole JSON body, - from stdin', 'POST repos/ada/ramsey/issues title="Try n=12" body=@issue.md'],
   ['clone', '<owner/repo> [folder]', 'make a clone that fetches and pushes as you, here or in the folder named; one there already is reused', 'ada/ramsey'],
   ['push', '[branch]', 'push a branch of the clone you are in (the checked-out one unless named) to the site, as you, past a sandbox that keeps git off the network; it prints git\'s and the site\'s answer (the claim, the checks)', ''],
@@ -91,7 +104,10 @@ function unknown(cmd) {
   return 2
 }
 
-const COMMANDS_IN_SESSIONS = ['brief', 'get', 'api', 'clone', 'push', 'fetch', 'task', 'state', 'report', 'release', 'tasks', 'guide', 'wait']
+const COMMANDS_IN_SESSIONS = ['brief', 'get', 'api', 'clone', 'push', 'fetch', 'task', 'state', 'report', 'release', 'tasks', 'guide', 'wait', 'team', 'inbox', 'say', 'save']
+
+// The commands that print as out.js says: their answer or {ok, data}, their trouble on stderr with a code by its kind.
+const ENVELOPED = ['team', 'inbox', 'say', 'save']
 
 export async function main(argv) {
   const [cmd = '', ...args] = argv
@@ -119,6 +135,15 @@ export async function main(argv) {
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERSION); return 0 }
   // a session that uses the site works here from now on: its hooks speak for it
   if (COMMANDS_IN_SESSIONS.includes(cmd) && own() !== 'self' && !exists(mark(own()))) keepRun(mark(own()), (await import('./hooks.js')).named(own()))
+  if (ENVELOPED.includes(cmd)) {
+    const out = await import('./out.js'), t = await import('./team.js')
+    try {
+      if (cmd === 'team') return await t.team(args)
+      if (cmd === 'inbox') return await t.inbox(args)
+      if (cmd === 'say') return await t.say(args)
+      return await t.saveNote(args, stdin)
+    } catch (e) { return out.failed(e, args.includes('--json')) }
+  }
   try {
     switch (cmd) {
       case '': { // a person who just typed `shoal`: sign in if nobody is, else how it stands

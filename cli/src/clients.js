@@ -53,7 +53,7 @@ const PACKAGE = fileURLToPath(new URL('../plugin/', import.meta.url))
 // agent, and nowhere else, and `shoal release` lets go of the agent's own claim alone; what either may change is the
 // site's to refuse, as it does a push from anyone. The same words are Codex's rules, which let a command out of its
 // sandbox, where there is no network.
-export const READS = ['brief', 'guide', 'tasks', 'get', 'api GET', 'status', 'clone', 'push', 'fetch', 'task', 'state', 'report', 'release', 'open', 'wait', 'help', '--help', '--version']
+export const READS = ['brief', 'guide', 'tasks', 'get', 'api GET', 'status', 'clone', 'push', 'fetch', 'task', 'state', 'report', 'release', 'open', 'wait', 'team', 'inbox', 'say', 'help', '--help', '--version']
 
 // ---- the plugin ------------------------------------------------------------------------------------------------------
 const CLAUDE_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'ElicitationResult', 'Stop', 'StopFailure', 'SessionEnd']

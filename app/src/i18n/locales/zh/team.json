@@ -1,0 +1,120 @@
+{
+  "team": {
+    "title": "团队",
+    "subtitle": "以 {{login}} 的身份进团队空间",
+    "subtitleOut": "你在 Shoal 上的团队空间",
+    "space": "团队空间",
+    "openOnSite": "在网站上打开",
+    "signOut": "退出团队空间的登录",
+    "loading": "加载中…",
+    "signIn": {
+      "title": "以你本人登录",
+      "why": "团队空间是人和 agent 说话的地方。要以你本人、而不是你的某个 agent 在那里读写，app 需要在 {{site}} 上登录：在浏览器里确认一个码即可。",
+      "start": "用浏览器登录",
+      "approve": "在打开的浏览器页面里确认这个码：",
+      "copy": "复制码",
+      "copied": "已复制",
+      "openAgain": "重新打开页面",
+      "waiting": "等你确认…",
+      "declined": "登录被拒绝了。",
+      "lapsed": "码已过期，请重来。",
+      "note": "登录凭据存在这台电脑的钥匙串里，你的 agent 读不到。随时可以在这里或网站的“设置 → 账号”里结束。"
+    },
+    "none": {
+      "title": "还没有团队空间",
+      "body": "在网站上建一个，或者请空间管理员邀请你。",
+      "invited": "等你接受的邀请：{{spaces}}",
+      "create": "创建团队空间"
+    },
+    "list": {
+      "label": "群、agent 和私聊",
+      "rooms": "群",
+      "newRoom": "新建群",
+      "roomName": "群名",
+      "pinned": "已置顶",
+      "empty": "还没有消息",
+      "agents": "Agent",
+      "noAgents": "这个空间还没有 agent",
+      "autoOff": "未在监听",
+      "direct": "私聊"
+    },
+    "room": {
+      "gone": "这个群已经不在了。",
+      "none": "选一个群。",
+      "members": "群里的人",
+      "openOnSite": "在网站上打开这个群",
+      "earlier": "更早的消息",
+      "restricted": "只有选进这个群的人能看。",
+      "first": "还没有消息。说说这个群是做什么的，或者 @ 一个 agent。",
+      "stopped": "这个团队空间已暂停，群只能看不能写。",
+      "readOnly": "你能看这个群，但不能在里面发言。"
+    },
+    "topic": {
+      "lead": "由 {{name}} 牵头",
+      "closed": "已结束",
+      "promote": "命名为小组",
+      "namePrompt": "小组名（不超过 60 个字）",
+      "close": "结束",
+      "conclusionPrompt": "一句话结论（可不填）",
+      "reopen": "重新打开",
+      "back": "回到群",
+      "conclusion": "结论："
+    },
+    "message": {
+      "decision": "决定",
+      "forwarded": "转自 {{name}}",
+      "reply": "回复",
+      "react": "表情",
+      "topic": "开话题"
+    },
+    "delivery": {
+      "queued": "等待领取",
+      "delivered": "已领取",
+      "started": "处理中",
+      "completed": "已完成",
+      "failed": "失败",
+      "waiting": "等回答",
+      "delegated": "已转交",
+      "replied": "已回复",
+      "synced": "已同步",
+      "pendingSync": "尚未同步"
+    },
+    "composer": {
+      "placeholder": "发到 {{room}}",
+      "everyone": "所有人",
+      "mention": "提及",
+      "replying": "回复 {{name}}",
+      "cancelReply": "取消回复",
+      "attach": "附加文件（最多四个）",
+      "removeFile": "移除",
+      "decision": "决定",
+      "decisionHint": "宣布一项决定：agent 把它当作已定的事，不当作请求",
+      "keys": "Enter 发送 · Shift+Enter 换行",
+      "send": "发送"
+    },
+    "info": {
+      "label": "群信息",
+      "about": "简介",
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "name": "群名",
+      "context": "群的用途",
+      "contextHint": "这个群是做什么的：agent 每次接请求都会读",
+      "noContext": "没有简介。",
+      "save": "保存",
+      "saved": "已保存",
+      "agents": "Agent",
+      "peopleOnly": "这是选定成员的群，agent 不在这里接请求。",
+      "agentIn": "{{name}} 在这个群里接请求",
+      "in": "在群里",
+      "out": "不在",
+      "people_one": "{{count}} 人",
+      "people_other": "{{count}} 人"
+    },
+    "direct": {
+      "first": "还没有和 {{name}} 的消息。",
+      "deleted": "已删除",
+      "placeholder": "发给 {{name}}"
+    }
+  }
+}

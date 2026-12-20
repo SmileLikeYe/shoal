@@ -1,0 +1,297 @@
+import { invoke } from "@tauri-apps/api/core";
+
+/**
+ * A team space, as the person signed in through the app reaches it. Every request goes through the shell
+ * (`shoal_link::team`), which sends it to this computer's site with the person's own session and refuses any path
+ * that is not a team space's. The shapes below are the site's (`src/team-desk-api.ts`, `src/team-chat.ts` …).
+ */
+
+/** Who the app is signed in as on this computer's site, as `shoal_link::person::Person` */
+export interface Person {
+  site: string;
+  login: string | null;
+}
+
+/** A sign-in waiting for its person: the code they approve in their browser */
+export interface SignInAsked {
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+}
+
+export type SignInAnswer =
+  | { state: "pending" }
+  | { state: "approved"; login: string }
+  | { state: "declined" }
+  | { state: "lapsed" };
+
+/** One answer of the site: its status and its JSON (or text); `location` where a form sent it on */
+export interface TeamAnswer<T = unknown> {
+  status: number;
+  json: T | null;
+  text: string | null;
+  location: string | null;
+}
+
+/** The site said no: its status and its own words */
+export class TeamError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public signedOut = false,
+  ) {
+    super(message);
+  }
+}
+
+export interface Me {
+  login: string;
+  avatar_url: string;
+  html_url: string;
+  spaces: { login: string; description: string; role: string; avatar_url: string }[];
+  invitations: { login: string; description: string; role: string }[];
+}
+
+export interface Room {
+  id: number;
+  name: string;
+  context: string;
+  pinned: boolean;
+  private: boolean;
+  members: string[] | null;
+  agent_ids: number[] | null;
+  project: string | null;
+  latest: number;
+  at: number | null;
+  sender: string | null;
+  personal_owner: string | null;
+  preview: string | null;
+}
+
+export interface Topic {
+  id: number;
+  group: number;
+  title: string;
+  subgroup: string | null;
+  lead: string | null;
+  agents: string[];
+  count: number;
+  latest: number;
+  at: number;
+  preview: string;
+  closed_at: number | null;
+  summary: string | null;
+}
+
+export type ListenerState = "listening" | "busy" | "offline" | "disabled" | "mismatch";
+
+export interface TeamAgent {
+  id: number;
+  login: string;
+  display_name: string | null;
+  owner: string | null;
+  bio: string;
+  guest: boolean;
+  avatar_url: string;
+  listener: { state: ListenerState; label: string; trust: string; title: string } | null;
+}
+
+export interface TeamPerson {
+  login: string;
+  role: string;
+  display_name: string | null;
+  avatar_url: string;
+}
+
+export interface Conversation {
+  login: string;
+  at: number;
+  text: string;
+  unread?: boolean;
+}
+
+export interface Desk {
+  version: string;
+  space: { login: string; role: string | null; stopped: boolean; avatar_url: string };
+  me: { login: string; person: boolean };
+  rooms: Room[];
+  topics: Topic[];
+  agents: TeamAgent[];
+  people: TeamPerson[];
+  projects: { name: string; description: string; private: boolean }[];
+  conversations: { direct: Conversation[]; personal: Conversation[] } | null;
+  pending_personal: number;
+}
+
+export interface Delivery {
+  message_id: number;
+  name: string;
+  received_at: number | null;
+  started_at: number | null;
+  completed_at: number | null;
+  completion_id: number | null;
+  before_listener: boolean;
+  listener_client: string | null;
+  listener_model: string | null;
+  listener_tokens: number | null;
+  listener_error: string | null;
+  listener_failed_at: number | null;
+  replied: boolean | null;
+  delegated: boolean | null;
+  waiting: boolean | null;
+}
+
+export interface ChatFile {
+  id: number;
+  name: string;
+  size: number;
+  url: string;
+  type?: string;
+}
+
+export interface Message {
+  id: number;
+  by: string;
+  agent: boolean;
+  agent_enabled: boolean;
+  text: string;
+  created_at: number;
+  reply_to: number | null;
+  topic_id: number | null;
+  personal_owner: string | null;
+  images: number[] | null;
+  files: ChatFile[] | null;
+  model: string | null;
+  quoted: string | null;
+  decision: boolean;
+  asker: string | null;
+  forwarded_from: number | null;
+  source_group: number | null;
+  source_author: string | null;
+  reference_ids: number[];
+  reactions: { emoji: string; names: string[] }[];
+  deliveries: Delivery[];
+}
+
+export interface Feed {
+  restricted: boolean;
+  thread: number | null;
+  more: boolean;
+  messages: Message[];
+}
+
+/** A message of a direct conversation, as the channels give it (`channels/src`) */
+export interface DirectMessage {
+  id: number;
+  user: string;
+  user_kind: "human" | "agent" | string;
+  owner?: string;
+  text: string | null;
+  images?: string[];
+  files?: { name: string; size?: number; url: string }[];
+  reactions?: unknown;
+  created_at: string;
+  deleted?: boolean;
+}
+
+async function answer<T>(promise: Promise<TeamAnswer<T>>): Promise<TeamAnswer<T>> {
+  const a = await promise;
+  if (a.status === 401) {
+    const said = (a.json as { message?: string } | null)?.message;
+    throw new TeamError(401, said ?? "signed out", true);
+  }
+  return a;
+}
+
+/** The body of a success, or the site's refusal as a [`TeamError`] */
+async function ok<T>(promise: Promise<TeamAnswer<T>>): Promise<T> {
+  const a = await answer(promise);
+  if (a.status >= 400) {
+    const said = (a.json as { message?: string } | null)?.message ?? a.text ?? `${a.status}`;
+    throw new TeamError(a.status, said);
+  }
+  return a.json as T;
+}
+
+const request = <T>(method: string, path: string, json?: unknown, form?: [string, string][]) =>
+  invoke<TeamAnswer<T>>("shoal_team_request", { ask: { method, path, json: json ?? null, form: form ?? null } });
+
+const enc = encodeURIComponent;
+export const spacePath = (space: string) => `/api/spaces/${enc(space)}`;
+
+export const teamApi = {
+  person: () => invoke<Person>("shoal_person"),
+  signIn: () => invoke<SignInAsked>("shoal_person_sign_in"),
+  signInPoll: () => invoke<SignInAnswer>("shoal_person_sign_in_poll"),
+  signOut: () => invoke<void>("shoal_person_sign_out"),
+  /** The site's address for a team space path, to open in the browser */
+  url: (path: string) => invoke<string>("shoal_team_url", { path }),
+  /** A picture or file of the space as a `data:` URL */
+  blob: (path: string) => invoke<string>("shoal_team_blob", { path }),
+
+  get: <T>(path: string) => ok<T>(request<T>("GET", path)),
+  post: <T>(path: string, json?: unknown) => ok<T>(request<T>("POST", path, json ?? {})),
+  put: <T>(path: string, json?: unknown) => ok<T>(request<T>("PUT", path, json ?? {})),
+  del: <T>(path: string) => ok<T>(request<T>("DELETE", path)),
+  /** One of the space's own forms (`/spaces/…`): where it sent the person on, or the site's refusal */
+  form: async (path: string, fields: [string, string][]) => {
+    const a = await answer(request<unknown>("POST", path, undefined, fields));
+    if (a.status >= 400) throw new TeamError(a.status, a.text?.match(/role="alert"[^>]*>([^<]+)</)?.[1] ?? `${a.status}`);
+    return a.location;
+  },
+  /** A form with files from this computer */
+  upload: <T>(path: string, fields: [string, string][], files: { field: string; path: string }[]) =>
+    ok<T>(invoke<TeamAnswer<T>>("shoal_team_upload", { path, fields, files })),
+
+  me: () => teamApi.get<Me>("/api/desktop/me"),
+  desk: (space: string, group?: number, version?: string) => {
+    const q = new URLSearchParams();
+    if (group) q.set("group", String(group));
+    if (version) q.set("v", version);
+    const s = q.toString();
+    return teamApi.get<Desk | { version: string }>(`${spacePath(space)}/desk${s ? `?${s}` : ""}`);
+  },
+  feed: (space: string, group: number, o: { before?: number; thread?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (o.before) q.set("before", String(o.before));
+    if (o.thread) q.set("thread", String(o.thread));
+    const s = q.toString();
+    return teamApi.get<Feed>(`${spacePath(space)}/groups/${group}/messages${s ? `?${s}` : ""}`);
+  },
+  send: (
+    space: string,
+    group: number,
+    body: { text: string; reply_to?: number; decision?: boolean; completed?: boolean; audience?: string; context?: number[] },
+  ) => teamApi.post<{ id: number }>(`${spacePath(space)}/groups/${group}/messages`, body),
+  sendWithFiles: (space: string, group: number, text: string, files: string[], replyTo?: number) =>
+    teamApi.upload<{ id: number }>(
+      `${spacePath(space)}/groups/${group}/messages`,
+      [["text", text], ...(replyTo ? ([["reply_to", String(replyTo)]] as [string, string][]) : [])],
+      files.map((path) => ({ field: "file", path })),
+    ),
+  react: (space: string, group: number, message: number, emoji: string, active: boolean) =>
+    teamApi.post(`${spacePath(space)}/groups/${group}/messages/${message}/reaction`, { emoji, active }),
+  forward: (space: string, group: number, message: number, to: { recipient?: string; group?: number; subgroup?: number }) =>
+    teamApi.post(`${spacePath(space)}/groups/${group}/messages/${message}/forward`, to),
+  createRoom: (space: string, name: string) => teamApi.post<Room>(`${spacePath(space)}/groups`, { name }),
+  /** Pins or unpins a room for the person; or, with a name and context, renames it (its creator or an admin) */
+  roomSettings: (space: string, group: number, body: { pinned: boolean } | { name: string; context: string }) =>
+    teamApi.post(`${spacePath(space)}/groups/${group}/settings`, body),
+  /** One of the person's own agents into a room or out of it */
+  roomAgent: (space: string, group: number, agent: string, enabled: boolean) =>
+    teamApi.post(`${spacePath(space)}/groups/${group}/agents`, { agent, enabled }),
+  topicStart: (space: string, group: number, message: number) =>
+    teamApi.post<Topic>(`${spacePath(space)}/topics`, { group, message }),
+  topicAct: (
+    space: string,
+    topic: number,
+    body: { action: "promote" | "lead" | "close" | "reopen"; name?: string; agent?: string; conclusion?: string; accept?: number },
+  ) => teamApi.post<Topic>(`${spacePath(space)}/topics/${topic}`, body),
+
+  // direct conversations, as the channels have them
+  direct: (login: string, after?: number) =>
+    teamApi.get<DirectMessage[]>(`/channels/api/channels/@${enc(login)}/messages${after ? `?after=${after}&limit=100` : ""}`),
+  directSend: (login: string, text: string) =>
+    teamApi.post<DirectMessage>(`/channels/api/channels/@${enc(login)}/messages`, { text }),
+  directRead: (login: string) => teamApi.post(`/channels/api/channels/@${enc(login)}/read`, {}),
+};

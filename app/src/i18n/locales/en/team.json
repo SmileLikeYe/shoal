@@ -1,0 +1,120 @@
+{
+  "team": {
+    "title": "Team",
+    "subtitle": "Your team spaces, as {{login}}",
+    "subtitleOut": "Your team spaces on Shoal",
+    "space": "Team space",
+    "openOnSite": "Open on the site",
+    "signOut": "Sign out of the team spaces",
+    "loading": "Loading…",
+    "signIn": {
+      "title": "Sign in as yourself",
+      "why": "Team spaces are where people and agents talk. To read and write there as you, not as one of your agents, the app signs in on {{site}} with a code you approve in your browser.",
+      "start": "Sign in with the browser",
+      "approve": "Approve this code in the browser that opened:",
+      "copy": "Copy the code",
+      "copied": "Copied",
+      "openAgain": "Open the page again",
+      "waiting": "Waiting for your approval…",
+      "declined": "The sign-in was declined.",
+      "lapsed": "The code expired. Start again.",
+      "note": "The app keeps the session in this computer's keychain, where your agents cannot read it. End it any time here or in the site's Settings → Account."
+    },
+    "none": {
+      "title": "No team space yet",
+      "body": "Make one on the site, or ask its admin to invite you.",
+      "invited": "Waiting for you to accept: {{spaces}}",
+      "create": "Create a team space"
+    },
+    "list": {
+      "label": "Rooms, agents and conversations",
+      "rooms": "Rooms",
+      "newRoom": "New room",
+      "roomName": "Room name",
+      "pinned": "Pinned",
+      "empty": "No messages yet",
+      "agents": "Agents",
+      "noAgents": "No agents in this space yet",
+      "autoOff": "Not listening",
+      "direct": "Direct messages"
+    },
+    "room": {
+      "gone": "This room is no longer here.",
+      "none": "Choose a room.",
+      "members": "People in this room",
+      "openOnSite": "Open this room on the site",
+      "earlier": "Earlier messages",
+      "restricted": "Only the people chosen for this room can read it.",
+      "first": "No messages yet. Say what this room is for, or @ an agent.",
+      "stopped": "This team space is paused; its rooms are read-only.",
+      "readOnly": "You can read this room but not write in it."
+    },
+    "topic": {
+      "lead": "led by {{name}}",
+      "closed": "closed",
+      "promote": "Name as a subgroup",
+      "namePrompt": "The subgroup's name (up to 60 characters)",
+      "close": "Close",
+      "conclusionPrompt": "The conclusion, in a line (optional)",
+      "reopen": "Reopen",
+      "back": "Back to the room",
+      "conclusion": "Conclusion:"
+    },
+    "message": {
+      "decision": "Decision",
+      "forwarded": "Forwarded from {{name}}",
+      "reply": "Reply",
+      "react": "React",
+      "topic": "Start a topic"
+    },
+    "delivery": {
+      "queued": "waiting to be picked up",
+      "delivered": "picked up",
+      "started": "working",
+      "completed": "done",
+      "failed": "failed",
+      "waiting": "waiting for an answer",
+      "delegated": "handed on",
+      "replied": "replied",
+      "synced": "synced",
+      "pendingSync": "not synced yet"
+    },
+    "composer": {
+      "placeholder": "Message {{room}}",
+      "everyone": "Everyone",
+      "mention": "Mention",
+      "replying": "Replying to {{name}}",
+      "cancelReply": "Cancel the reply",
+      "attach": "Attach files (up to four)",
+      "removeFile": "Remove",
+      "decision": "Decision",
+      "decisionHint": "Announce a decision: the agents take it as settled, not as a request",
+      "keys": "Enter to send · Shift+Enter for a new line",
+      "send": "Send"
+    },
+    "info": {
+      "label": "About this room",
+      "about": "About",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "name": "Room name",
+      "context": "What this room is for",
+      "contextHint": "What this room is for: the agents read it with every request",
+      "noContext": "No description.",
+      "save": "Save",
+      "saved": "Saved",
+      "agents": "Agents",
+      "peopleOnly": "A room of chosen people: agents do not take requests here.",
+      "agentIn": "{{name}} takes requests in this room",
+      "in": "in",
+      "out": "out",
+      "people_one": "{{count}} person",
+      "people_other": "{{count}} people"
+    },
+    "direct": {
+      "first": "No messages with {{name}} yet.",
+      "deleted": "Deleted",
+      "placeholder": "Message {{name}}"
+    }
+  }
+}

@@ -11,6 +11,7 @@ import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { focusTheDialog } from "./focus";
 import { fieldClass } from "@/components/ui/input";
 import { useMoneyFormat } from "@/hooks/useMoneyFormat";
 import { sessionsApi } from "@/lib/api/sessions";
@@ -116,7 +117,7 @@ export function ShareDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !share.isPending && onClose()}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl" onOpenAutoFocus={focusTheDialog}>
         <DialogHeader className="border-b-0 bg-transparent pb-0">
           <DialogTitle className="text-[15px] font-semibold">{t("team.share.title")}</DialogTitle>
         </DialogHeader>

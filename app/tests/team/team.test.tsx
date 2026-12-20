@@ -273,7 +273,11 @@ describe("a message handed to an agent", () => {
     act(() => requestTeamHand(link));
     expect(await screen.findByText("Can someone profile the importer?")).toBeTruthy();
     expect(screen.getByText(/lab · #Ops · message 17 by bo/)).toBeTruthy();
-    expect((screen.getByLabelText("Your words for it") as HTMLTextAreaElement).value).toBe("Only look");
+    const words = screen.getByLabelText("Your words for it") as HTMLTextAreaElement;
+    expect(words.value).toBe("Only look");
+    // the sheet opens focused on itself, not on the text box: with an input method on, a text box focused on its
+    // own takes the first click away from the sheet
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("dialog"));
     // nothing started before the person said so
     expect(team.sent("shoal_team_hand")).toEqual([]);
     fireEvent.click(await screen.findByRole("radio", { name: /ada-claude/ }));

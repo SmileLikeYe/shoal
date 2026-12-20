@@ -6,6 +6,7 @@ import { AppGlyph } from "@/components/shell/AppGlyph";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { focusTheDialog } from "./focus";
 import type { AppId } from "@/lib/api";
 import { teamApi, type TeamLink } from "@/lib/api/team";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,7 @@ export function HandSheet({ link, agents, onClose }: { link: TeamLink; agents: s
 
   return (
     <Dialog open onOpenChange={(open) => !open && !start.isPending && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg" onOpenAutoFocus={focusTheDialog}>
         <DialogHeader className="border-b-0 bg-transparent pb-0">
           <DialogTitle className="text-[15px] font-semibold">{t("team.hand.title")}</DialogTitle>
         </DialogHeader>

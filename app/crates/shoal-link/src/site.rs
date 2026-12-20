@@ -199,48 +199,6 @@ impl Client {
         self
     }
 
-    pub fn is_person(&self) -> bool {
-        self.session.is_some()
-    }
-
-    /// A request to this site with what signs it in (token or session), for callers that build their own body.
-    pub fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
-        let mut req = self
-            .http
-            .request(method, format!("{}{path}", self.site))
-            .header(ACCEPT, "application/json")
-            .timeout(self.timeout);
-        if let Some(token) = &self.token {
-            req = req.bearer_auth(token.expose());
-        }
-        if let Some(session) = &self.session {
-            // the site's own origin, as its pages send it: a write on the person's session is refused without it
-            // where the site checks that writes come from itself (the channels' private chats)
-            req = req
-                .header(reqwest::header::COOKIE, format!("ss_session={}", session.expose()))
-                .header(reqwest::header::ORIGIN, &self.site);
-        }
-        req
-    }
-
-    /// What came back to a request [`Client::request`] built: any status is a [`Reply`].
-    pub async fn reply(&self, req: reqwest::RequestBuilder) -> Result<Reply, SiteError> {
-        let failed = |e: reqwest::Error| SiteError::network(&self.site, e);
-        let res = req.send().await.map_err(failed)?;
-        let status = res.status().as_u16();
-        let retry_after = res
-            .headers()
-            .get(RETRY_AFTER)
-            .and_then(|v| v.to_str().ok())
-            .and_then(parse_retry_after);
-        let body = res.text().await.map_err(failed)?;
-        Ok(Reply {
-            status,
-            body,
-            retry_after,
-        })
-    }
-
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
@@ -262,14 +220,37 @@ impl Client {
         query: &[(&str, &str)],
         body: Option<&Value>,
     ) -> Result<Reply, SiteError> {
-        let mut req = self.request(method, path);
+        let mut req = self
+            .http
+            .request(method, format!("{}{path}", self.site))
+            .header(ACCEPT, "application/json")
+            .timeout(self.timeout);
         if !query.is_empty() {
             req = req.query(query);
+        }
+        if let Some(token) = &self.token {
+            req = req.bearer_auth(token.expose());
+        }
+        if let Some(session) = &self.session {
+            req = req.header(reqwest::header::COOKIE, format!("ss_session={}", session.expose()));
         }
         if let Some(body) = body {
             req = req.json(body);
         }
-        self.reply(req).await
+        let failed = |e: reqwest::Error| SiteError::network(&self.site, e);
+        let res = req.send().await.map_err(failed)?;
+        let status = res.status().as_u16();
+        let retry_after = res
+            .headers()
+            .get(RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .and_then(parse_retry_after);
+        let body = res.text().await.map_err(failed)?;
+        Ok(Reply {
+            status,
+            body,
+            retry_after,
+        })
     }
 
     /// One request that must succeed: any other status is the kind of error it belongs to.
@@ -339,8 +320,6 @@ pub(crate) mod testing {
         pub query: String,
         pub authorization: Option<String>,
         pub cookie: Option<String>,
-        pub origin: Option<String>,
-        pub content_type: Option<String>,
         pub body: String,
     }
 
@@ -403,16 +382,6 @@ pub(crate) mod testing {
                         cookie: parts
                             .headers
                             .get("cookie")
-                            .and_then(|v| v.to_str().ok())
-                            .map(str::to_string),
-                        origin: parts
-                            .headers
-                            .get("origin")
-                            .and_then(|v| v.to_str().ok())
-                            .map(str::to_string),
-                        content_type: parts
-                            .headers
-                            .get("content-type")
                             .and_then(|v| v.to_str().ok())
                             .map(str::to_string),
                         body: String::from_utf8_lossy(&bytes).to_string(),

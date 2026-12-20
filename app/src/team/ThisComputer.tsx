@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { teamApi, type Desk, type StandbyStatus } from "@/lib/api/team";
+import { teamApi, type StandbyStatus } from "@/lib/api/team";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useShoalLink } from "@/shoal/link";
@@ -23,10 +23,7 @@ function Listener({ space, login, kit }: { space: string; login: string; kit: st
   const [full, setFull] = useState(false);
   const turn = useMutation({
     mutationFn: (on: boolean) => teamApi.standby(space, on ? "on" : "off", kit, on ? (full ? "full" : "read-only") : undefined),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: key });
-      qc.invalidateQueries({ queryKey: ["team", "desk", space] });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
     onError: (e) => toast.error(String((e as Error).message ?? e)),
   });
   const running = !!data?.running;
@@ -72,32 +69,24 @@ function Listener({ space, login, kit }: { space: string; login: string; kit: st
 }
 
 /**
- * What this computer does for a space: each of its agents' listener (`shoal standby`), and whether the app types
+ * What this computer does for a space (`agents`, its agents' logins): each of this computer's agents' listener (`shoal standby`), and whether the app types
  * the room's prompts into the sessions its own terminals run. Nothing is turned on until the person does.
  */
-export function ThisComputer({ space }: { space: string }) {
+export function ThisComputer({ space, agents }: { space: string; agents: string[] }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data: link } = useShoalLink();
-  const { data: desk, error } = useQuery({
-    queryKey: ["team", "desk", space],
-    queryFn: () => teamApi.desk(space) as Promise<Desk>,
-  });
   const { data: delivery } = useQuery({ queryKey: ["team", "delivery"], queryFn: teamApi.delivery });
   const setDelivery = useMutation({
     mutationFn: teamApi.setDelivery,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["team", "delivery"] }),
     onError: (e) => toast.error(String((e as Error).message ?? e)),
   });
-  const inSpace = new Set((desk?.agents ?? []).map((a) => a.login));
+  const inSpace = new Set(agents);
   const mine = (link?.agents ?? []).filter((a) => a.key && inSpace.has(a.login) && ["codex", "claude-code"].includes(a.kit));
   return (
     <section aria-label={t("team.computer.title")}>
-      {error ? (
-        <p className="text-[12px] text-danger">{String((error as Error).message)}</p>
-      ) : !desk ? (
-        <p className="text-[12px] text-fg-3">{t("team.loading")}</p>
-      ) : mine.length === 0 ? (
+      {mine.length === 0 ? (
         <p className="text-[12px] leading-5 text-fg-3">{t("team.computer.none")}</p>
       ) : (
         <ul className="space-y-2">

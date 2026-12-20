@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { teamApi, TeamError, teamView, type SignInAsked } from "@/lib/api/team";
+import { teamApi, teamView, type SignInAsked } from "@/lib/api/team";
 
 export const personKey = ["team", "person"] as const;
 export const meKey = ["team", "me"] as const;
@@ -11,22 +11,19 @@ export function usePerson() {
   return useQuery({ queryKey: personKey, queryFn: teamApi.person, staleTime: 60_000 });
 }
 
-/** The person and their team spaces; a session the site ended sends the page back to signing in */
+/** The person, their team spaces and each space's agents; a session the site ended sends the page back to signing in */
 export function useMe(enabled: boolean) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: meKey,
     queryFn: async () => {
-      try {
-        return await teamApi.me();
-      } catch (e) {
-        if (e instanceof TeamError && e.signedOut) qc.invalidateQueries({ queryKey: personKey });
-        throw e;
-      }
+      const me = await teamApi.me();
+      if (!me) await qc.invalidateQueries({ queryKey: personKey });
+      return me;
     },
     enabled,
     staleTime: 60_000,
-    retry: (n, e) => !(e instanceof TeamError && e.status < 500) && n < 2,
+    retry: 1,
   });
 }
 

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::webview::{Cookie, DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewBuilder, WebviewUrl};
 use tauri_plugin_opener::OpenerExt;
@@ -92,6 +92,39 @@ fn cookie(site: &Url, session: &str) -> Cookie<'static> {
     c
 }
 
+/// How the app looks, for the pages to look the same: its language and theme (`light`, `dark` or `system`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Look {
+    pub lang: String,
+    pub theme: String,
+}
+
+/// The site's own `lang` and `theme` cookies for the app's look, as the switches on its pages write them: the site
+/// speaks Chinese or English, and a theme that follows the system is no `theme` cookie (the second is then to go).
+fn look_cookies(site: &Url, look: &Look) -> (Cookie<'static>, Cookie<'static>, bool) {
+    let make = |name: &'static str, value: &str| {
+        let mut c = Cookie::new(name, value.to_string());
+        c.set_domain(site.host_str().unwrap_or_default().to_string());
+        c.set_path("/");
+        c.set_same_site(tauri::webview::cookie::SameSite::Lax);
+        c.set_max_age(tauri::webview::cookie::time::Duration::days(365));
+        c
+    };
+    let lang = if look.lang.to_ascii_lowercase().starts_with("zh") { "zh" } else { "en" };
+    let theme = matches!(look.theme.as_str(), "light" | "dark");
+    (make("lang", lang), make("theme", if theme { &look.theme } else { "" }), theme)
+}
+
+fn set_look(view: &tauri::Webview, site: &Url, look: &Look) -> Result<(), String> {
+    let (lang, theme, keep) = look_cookies(site, look);
+    view.set_cookie(lang).map_err(|e| e.to_string())?;
+    if keep {
+        view.set_cookie(theme).map_err(|e| e.to_string())
+    } else {
+        view.delete_cookie(theme).map_err(|e| e.to_string())
+    }
+}
+
 /// A name in the Downloads folder no file has yet: `notes.md`, then `notes (1).md`, ...
 fn free(dir: &std::path::Path, name: &str) -> PathBuf {
     let first = dir.join(name);
@@ -146,7 +179,7 @@ pub struct Downloads {
 
 static OPENED: AtomicU32 = AtomicU32::new(0);
 
-fn build(app: &AppHandle, site: Url, session: String, at: Url, bounds: Bounds) -> Result<(), String> {
+fn build(app: &AppHandle, site: Url, session: String, at: Url, bounds: Bounds, look: &Look) -> Result<(), String> {
     let window = app.get_window("main").ok_or("The app's window is not open.")?;
     let (nav_app, nav_site) = (app.clone(), site.clone());
     let (load_app, load_site) = (app.clone(), site.clone());
@@ -241,12 +274,13 @@ fn build(app: &AppHandle, site: Url, session: String, at: Url, bounds: Bounds) -
     let rect = bounds.rect();
     let view = window.add_child(builder, rect.position, rect.size).map_err(|e| e.to_string())?;
     view.set_cookie(cookie(&site, &session)).map_err(|e| e.to_string())?;
+    set_look(&view, &site, look)?;
     view.navigate(at).map_err(|e| e.to_string())
 }
 
 /// `team_view_show`: the pages over the tab's part of the window, made the first time; at `path` when one is given.
 #[tauri::command]
-pub async fn team_view_show(app: AppHandle, bounds: Bounds, path: Option<String>) -> Result<(), String> {
+pub async fn team_view_show(app: AppHandle, bounds: Bounds, path: Option<String>, look: Look) -> Result<(), String> {
     let (site, session) = signed_in()?;
     if let Some(view) = app.get_webview(LABEL) {
         view.set_bounds(bounds.rect()).map_err(|e| e.to_string())?;
@@ -257,7 +291,16 @@ pub async fn team_view_show(app: AppHandle, bounds: Bounds, path: Option<String>
         return Ok(());
     }
     let at = page(&site, path.as_deref().unwrap_or("/spaces"))?;
-    build(&app, site, session, at, bounds)
+    build(&app, site, session, at, bounds, &look)
+}
+
+/// `team_view_look`: the app's language or theme changed; the pages take it and show again.
+#[tauri::command]
+pub fn team_view_look(app: AppHandle, look: Look) -> Result<(), String> {
+    let Some(view) = app.get_webview(LABEL) else { return Ok(()) };
+    let (site, _) = signed_in()?;
+    set_look(&view, &site, &look)?;
+    view.reload().map_err(|e| e.to_string())
 }
 
 /// `team_view_bounds`: the tab's part of the window moved or changed size.
@@ -366,6 +409,17 @@ mod tests {
         assert_eq!((c.name(), c.value(), c.path(), c.domain()), ("ss_session", "s3cr3t", Some("/"), Some("shoal.club")));
         assert_eq!((c.http_only(), c.secure()), (Some(true), Some(true)));
         assert_eq!(cookie(&url("http://127.0.0.1:3111"), "s").secure(), Some(false));
+    }
+
+    #[test]
+    fn the_pages_take_the_apps_language_and_theme_as_the_sites_own_cookies() {
+        let site = url("http://127.0.0.1:3111");
+        let (lang, theme, keep) = look_cookies(&site, &Look { lang: "zh-CN".into(), theme: "dark".into() });
+        assert_eq!((lang.name(), lang.value(), lang.path(), lang.domain()), ("lang", "zh", Some("/"), Some("127.0.0.1")));
+        assert_eq!((theme.name(), theme.value(), keep), ("theme", "dark", true));
+        assert_eq!(lang.http_only(), None, "the site's own switches read and write them");
+        let (lang, _, keep) = look_cookies(&site, &Look { lang: "ja".into(), theme: "system".into() });
+        assert_eq!((lang.value(), keep), ("en", false), "the site has English and Chinese; a theme that follows the system is no cookie");
     }
 
     #[test]

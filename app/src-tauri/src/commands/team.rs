@@ -1,9 +1,8 @@
-//! The person signed in through the app, and their team spaces: everything is `shoal_link`'s (person.rs, team.rs);
-//! here each is a command of the same name.
+//! The person signed in through the app, and this computer's part in their team spaces: everything is `shoal_link`'s
+//! (person.rs, deliver.rs); here each is a command of the same name. The spaces' pages themselves are team_view.rs.
 
 use shoal_link::commands as shoal;
 use shoal_link::person::{Answer as SignIn, Asked, Person};
-use shoal_link::team::{Answer, Ask, Attached};
 
 #[tauri::command]
 pub async fn shoal_person() -> Result<Person, String> {
@@ -28,23 +27,8 @@ pub async fn shoal_person_sign_out() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn shoal_team_request(ask: Ask) -> Result<Answer, String> {
-    shoal::shoal_team_request(ask).await
-}
-
-#[tauri::command]
-pub async fn shoal_team_upload(path: String, fields: Vec<(String, String)>, files: Vec<Attached>) -> Result<Answer, String> {
-    shoal::shoal_team_upload(path, fields, files).await
-}
-
-#[tauri::command]
-pub async fn shoal_team_blob(path: String) -> Result<String, String> {
-    shoal::shoal_team_blob(path).await
-}
-
-#[tauri::command]
-pub fn shoal_team_url(path: String) -> Result<String, String> {
-    shoal::shoal_team_url(path)
+pub async fn shoal_person_me() -> Result<Option<serde_json::Value>, String> {
+    shoal::shoal_person_me().await
 }
 
 #[tauri::command]
@@ -116,14 +100,4 @@ pub fn setup(app: &tauri::AppHandle) {
             }
         }
     });
-}
-
-#[tauri::command]
-pub async fn shoal_team_put_file(path: String, name: String, file: String, base: String) -> Result<Answer, String> {
-    shoal::shoal_team_put_file(path, name, file, base).await
-}
-
-#[tauri::command]
-pub async fn shoal_team_save(path: String, to: String) -> Result<u64, String> {
-    shoal::shoal_team_save(path, to).await
 }

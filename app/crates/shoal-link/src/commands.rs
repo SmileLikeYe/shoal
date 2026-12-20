@@ -294,16 +294,10 @@ pub async fn shoal_spaces() -> Result<Vec<Space>, String> {
     jobs::spaces(&client, &person).await
 }
 
-// ---- the person, signed in through the app (person.rs), and their team spaces (team.rs)
+// ---- the person, signed in through the app (person.rs)
 
 fn person_store() -> crate::person::Store {
     crate::person::Store::system(&home())
-}
-
-/// The site, asked as the person the app is signed in as there; `None` while it is not.
-fn as_person(link: &Link) -> Option<Client> {
-    let kept = person_store().read(&link.site)?;
-    Some(Client::new(http(&link.site), &link.site, None).as_person(kept.session))
 }
 
 /// The site and the session the app is signed in with there, for the app's own view of the site's pages: they
@@ -339,68 +333,11 @@ pub async fn shoal_person_sign_out() {
     crate::person::sign_out(&Client::new(http(&link.site), &link.site, None), &person_store()).await
 }
 
-/// What a request as the person came back with; a session the site ended is forgotten, and the page signs in again.
-fn person_answer(r: Result<crate::team::Answer, crate::site::SiteError>, site: &str) -> Result<crate::team::Answer, String> {
-    match r {
-        Ok(a) => Ok(a),
-        Err(e) if e.is_unauthorized() => {
-            person_store().forget(site);
-            Ok(crate::team::Answer { status: 401, json: Some(serde_json::json!({ "signed_out": true, "message": e.message() })), text: None, location: None })
-        }
-        Err(e) => Err(e.message().to_string()),
-    }
-}
-
-fn signed_out() -> crate::team::Answer {
-    crate::team::Answer { status: 401, json: Some(serde_json::json!({ "signed_out": true })), text: None, location: None }
-}
-
-/// `shoal_team_request`: one request of a team space's pages, as the person.
-pub async fn shoal_team_request(ask: crate::team::Ask) -> Result<crate::team::Answer, String> {
+/// `shoal_person_me`: who the person is on the site, their team spaces and each space's agents; `None` once the site
+/// ended the session.
+pub async fn shoal_person_me() -> Result<Option<serde_json::Value>, String> {
     let link = current();
-    let Some(client) = as_person(&link) else { return Ok(signed_out()) };
-    person_answer(crate::team::request(&client, &ask).await, &link.site)
-}
-
-/// `shoal_team_upload`: a form with files from this computer (a message's attachments, a file for the drive).
-pub async fn shoal_team_upload(path: String, fields: Vec<(String, String)>, files: Vec<crate::team::Attached>) -> Result<crate::team::Answer, String> {
-    let link = current();
-    let Some(client) = as_person(&link) else { return Ok(signed_out()) };
-    person_answer(crate::team::upload(&client, &path, &fields, &files).await, &link.site)
-}
-
-/// `shoal_team_blob`: a picture or file of the space, as a `data:` URL.
-pub async fn shoal_team_blob(path: String) -> Result<String, String> {
-    let link = current();
-    let client = as_person(&link).ok_or_else(|| "signed_out".to_string())?;
-    crate::team::blob(&client, &path).await.map_err(|e| {
-        if e.is_unauthorized() {
-            person_store().forget(&link.site);
-            "signed_out".to_string()
-        } else {
-            e.message().to_string()
-        }
-    })
-}
-
-/// `shoal_team_put_file`: a file of this computer into the team's files.
-pub async fn shoal_team_put_file(path: String, name: String, file: String, base: String) -> Result<crate::team::Answer, String> {
-    let link = current();
-    let Some(client) = as_person(&link) else { return Ok(signed_out()) };
-    person_answer(crate::team::put_file(&client, &path, &name, Path::new(&file), &base).await, &link.site)
-}
-
-/// `shoal_team_save`: a file of the space saved where the person chose; its size.
-pub async fn shoal_team_save(path: String, to: String) -> Result<u64, String> {
-    let link = current();
-    let client = as_person(&link).ok_or_else(|| "signed_out".to_string())?;
-    crate::team::save(&client, &path, Path::new(&to)).await.map_err(|e| e.message().to_string())
-}
-
-/// `shoal_team_url`: the site's address for a path of a team space, for what opens in the browser.
-pub fn shoal_team_url(path: String) -> Result<String, String> {
-    let path = crate::team::checked(&path)?;
-    Ok(format!("{}{path}", current().site))
+    crate::person::me(&Client::new(http(&link.site), &link.site, None), &person_store()).await
 }
 
 /// `shoal_standby`: the listener of one of this computer's agents in a team space: read, turned on or off.

@@ -1,74 +1,25 @@
 import { http, HttpResponse } from "msw";
-import type { Desk, StandbyStatus, TeamAnswer } from "@/lib/api/team";
+import type { StandbyStatus } from "@/lib/api/team";
 import { server } from "./server";
 
 const TAURI = "http://tauri.local";
 const SITE = "https://shoal.example";
 
-/** The lab space as ada reads it: one room, one agent of hers listening, one teammate */
-export const aDesk = (over: Partial<Desk> = {}): Desk => ({
-  version: "v1",
-  space: { login: "lab", role: "admin", stopped: false, avatar_url: "" },
-  me: { login: "ada", person: true },
-  rooms: [
-    {
-      id: 7,
-      name: "general",
-      context: "Where the lab talks",
-      pinned: false,
-      private: false,
-      members: null,
-      agent_ids: null,
-      project: null,
-      latest: 2,
-      at: Date.now() - 60_000,
-      sender: "ada",
-      preview: "message 2",
-      personal_owner: null,
-    },
-  ],
-  topics: [],
-  agents: [
-    {
-      id: 31,
-      login: "ada-claude",
-      display_name: "Ada's Claude",
-      owner: "ada",
-      bio: "",
-      guest: false,
-      avatar_url: "",
-      listener: { state: "listening", label: "Listening", trust: "read-only", title: "" },
-    },
-  ],
-  people: [
-    { login: "ada", role: "admin", display_name: "Ada", avatar_url: "" },
-    { login: "grace", role: "member", display_name: "Grace", avatar_url: "" },
-  ],
-  projects: [],
-  conversations: { direct: [], personal: [] },
-  pending_personal: 0,
-  ...over,
-});
-
-const ok = <T,>(json: T, status = 200): TeamAnswer<T> => ({ status, json, text: null, location: null });
-
 /**
- * A stand-in for the shell's person and their team spaces: who is signed in (`login`, null while nobody is), what the
- * space and its room hold, and every command the page sent (`calls`), with the requests it asked of the site
- * (`asked`).
+ * A stand-in for the shell's person and their team spaces: who is signed in (`login`, null while nobody is), their
+ * spaces and the agents in each (`agents`), and every command the page sent (`calls`).
  */
-export function fakeTeam(start: { login?: string | null; spaces?: string[]; desk?: Desk } = {}) {
+export function fakeTeam(start: { login?: string | null; spaces?: string[]; agents?: string[] } = {}) {
   const backend = {
     login: start.login === undefined ? "ada" : start.login,
     spaces: start.spaces ?? ["lab"],
-    desk: start.desk ?? aDesk(),
+    agents: start.agents ?? ["ada-claude"],
     delivery: false,
     standby: null as StandbyStatus | null,
     signIn: "pending" as "pending" | "approved",
     /** The page the app's view of the site shows, as `team_view_url` answers */
     viewUrl: null as string | null,
     calls: [] as [command: string, args: any][],
-    asked: [] as { method: string; path: string; json: any }[],
     sent: (command: string) => backend.calls.filter(([n]) => n === command).map(([, a]) => a),
   };
   const answer = (command: string, work: (args: any) => unknown) =>
@@ -77,21 +28,6 @@ export function fakeTeam(start: { login?: string | null; spaces?: string[]; desk
       backend.calls.push([command, args]);
       return HttpResponse.json((work(args) ?? null) as never);
     });
-  const site = (ask: { method: string; path: string; json: any }): TeamAnswer => {
-    backend.asked.push(ask);
-    if (!backend.login) return { status: 401, json: { signed_out: true }, text: null, location: null };
-    const path = ask.path.split("?")[0];
-    if (path === "/api/desktop/me")
-      return ok({
-        login: backend.login,
-        avatar_url: "",
-        html_url: `${SITE}/${backend.login}`,
-        spaces: backend.spaces.map((login) => ({ login, description: "", role: "admin", avatar_url: "" })),
-        invitations: [],
-      });
-    if (path === "/api/spaces/lab/desk") return ok(backend.desk);
-    return { status: 404, json: { message: "Not found." }, text: null, location: null };
-  };
   server.use(
     answer("shoal_person", () => ({ site: SITE, login: backend.login })),
     answer("shoal_person_sign_in", () => ({ userCode: "WXYZ-1234", verificationUri: `${SITE}/desktop/WXYZ-1234`, expiresIn: 900 })),
@@ -103,14 +39,24 @@ export function fakeTeam(start: { login?: string | null; spaces?: string[]; desk
     answer("shoal_person_sign_out", () => {
       backend.login = null;
     }),
-    answer("shoal_team_request", ({ ask }) => site(ask)),
-    answer("shoal_team_url", ({ path }) => `${SITE}${path}`),
+    answer("shoal_person_me", () =>
+      backend.login
+        ? {
+            login: backend.login,
+            avatar_url: "",
+            html_url: `${SITE}/${backend.login}`,
+            spaces: backend.spaces.map((login) => ({ login, description: "", role: "admin", avatar_url: "", agents: backend.agents })),
+            invitations: [],
+          }
+        : null,
+    ),
     answer("team_view_show", ({ path }) => {
       if (path) backend.viewUrl = `${SITE}${path}`;
     }),
     answer("team_view_bounds", () => null),
     answer("team_view_hide", () => null),
     answer("team_view_go", () => null),
+    answer("team_view_look", () => null),
     answer("team_view_url", () => backend.viewUrl),
     answer("team_view_reveal", () => null),
     answer("team_view_close", () => {

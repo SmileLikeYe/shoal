@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import i18n from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ThemeProvider, useTheme } from "@/components/theme-provider";
 import { en } from "@/i18n/locales";
 import { forgetView } from "@/team/SiteView";
 import { spaceOf, startOf, TeamPage } from "@/team/TeamPage";
@@ -14,11 +15,21 @@ vi.mock("@/lib/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+/** The app's own theme switch, as Settings has it */
+let setTheme: (t: "light" | "dark" | "system") => void = () => undefined;
+function ThemeSwitch() {
+  setTheme = useTheme().setTheme;
+  return null;
+}
+
 const page = () =>
   render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <TeamPage />
-    </QueryClientProvider>,
+    <ThemeProvider defaultTheme="system" storageKey="team-test-theme">
+      <QueryClientProvider client={createTestQueryClient()}>
+        <ThemeSwitch />
+        <TeamPage />
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 
 /** The tab's place for the pages, where a laid-out window would put it (jsdom lays nothing out) */
@@ -26,6 +37,13 @@ const AREA = { x: 220, y: 52, left: 220, top: 52, width: 780, height: 598, right
 
 beforeEach(async () => {
   localStorage.clear();
+  // the app's theme follows the system's, which jsdom does not have: a light one
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
   forgetView();
   // the page's own words, as a person reads them (this file's i18n only)
   i18n.addResourceBundle("en", "translation", en, true, true);
@@ -38,6 +56,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const heard = (payload: unknown) => act(() => emitTauriEvent("team-view", payload));
@@ -54,8 +73,21 @@ describe("the Team tab", () => {
     expect(team.sent("team_view_show")[0]).toEqual({
       bounds: { x: 220, y: 52, width: 780, height: 598 },
       path: "/spaces/lab/chat",
+      look: { lang: "en", theme: "system" },
     });
   }, 10_000);
+
+  it("shows the pages in the app's language and theme, and again when either changes", async () => {
+    const team = fakeTeam();
+    page();
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(1));
+    expect(team.sent("team_view_look")).toEqual([]);
+    act(() => setTheme("dark"));
+    await waitFor(() => expect(team.sent("team_view_look")).toEqual([{ look: { lang: "en", theme: "dark" } }]));
+    await act(() => i18n.changeLanguage("zh"));
+    await waitFor(() => expect(team.sent("team_view_look").at(-1)).toEqual({ look: { lang: "zh", theme: "dark" } }));
+    await act(() => i18n.changeLanguage("en"));
+  });
 
   it("opens at the space last open, and keeps the place of the pages when the tab shows again", async () => {
     const team = fakeTeam({ spaces: ["lab", "kitchen"] });

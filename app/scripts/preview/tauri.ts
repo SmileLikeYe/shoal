@@ -54,7 +54,3 @@ export const message = async () => {};
 export const exit = async () => {};
 export const error = async () => {};
 export const info = async () => {};
-
-// the dialog plugin's file pickers (attachments, the team's files): nothing is picked in a render
-export const open = async () => null;
-export const save = async () => null;

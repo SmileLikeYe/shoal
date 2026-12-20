@@ -8,7 +8,7 @@ import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { settingsApi } from "@/lib/api/settings";
-import { teamApi, TeamError, teamView, VIEW_EVENT, type ViewHeard } from "@/lib/api/team";
+import { teamView, VIEW_EVENT, type ViewHeard } from "@/lib/api/team";
 import { meKey, personKey, useMe, usePerson, useSignOut } from "./hooks";
 import { SignIn } from "./SignIn";
 import { forgetView, SiteView } from "./SiteView";
@@ -83,7 +83,7 @@ export function TeamPage() {
     return () => void off.then((f) => f());
   }, []);
 
-  const out = !signedIn || (meError instanceof TeamError && meError.signedOut);
+  const out = !signedIn || me === null;
   const spaces = me?.spaces.map((s) => s.login) ?? [];
   const start = startOf(spaces, space);
   const header = (
@@ -131,7 +131,7 @@ export function TeamPage() {
             <Tool
               label={t("team.openOnSite")}
               onClick={async () => {
-                const url = (await teamView.url().catch(() => null)) ?? (await teamApi.url(start));
+                const url = (await teamView.url().catch(() => null)) ?? `${person?.site ?? ""}${start}`;
                 await settingsApi.openExternal(url);
               }}
             >
@@ -190,7 +190,7 @@ export function TeamPage() {
               {space && <span className="ml-2 font-normal text-fg-3">{space}</span>}
             </DialogTitle>
           </DialogHeader>
-          <div className="px-6 pb-6 pt-3">{space && <ThisComputer space={space} />}</div>
+          <div className="px-6 pb-6 pt-3">{space && <ThisComputer space={space} agents={me.spaces.find((s) => s.login === space)?.agents ?? []} />}</div>
         </DialogContent>
       </Dialog>
     </>

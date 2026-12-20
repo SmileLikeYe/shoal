@@ -6,6 +6,7 @@ import { SessionMarkdown } from "@/components/sessions/reader/SessionMarkdown";
 import { Button } from "@/components/ui/button";
 import { teamApi, type Desk, type Message } from "@/lib/api/team";
 import { toast } from "@/lib/toast";
+import { AskText } from "./AskText";
 import { Composer } from "./Composer";
 import { earlier, useDirect, useFeed, useReact, useSend, useTeamAction } from "./hooks";
 import { MessageItem } from "./Message";
@@ -82,6 +83,7 @@ export function RoomView({ desk, selection, onSelect }: { desk: Desk; selection:
     setMore(page.more);
   };
   const fail = (e: unknown) => toast.error(String((e as Error).message ?? e));
+  const [asking, setAsking] = useState<"promote" | "close" | null>(null);
 
   if (!room) return <p className="p-6 text-body text-fg-3">{t("team.room.gone")}</p>;
   const members = room.members?.length ?? desk.people.length;
@@ -99,10 +101,7 @@ export function RoomView({ desk, selection, onSelect }: { desk: Desk; selection:
             <Button
               variant="neutral"
               size="compact"
-              onClick={() => {
-                const name = window.prompt(t("team.topic.namePrompt"), topic.title.slice(0, 60));
-                if (name?.trim()) act.mutate({ action: "promote", name: name.trim() }, { onError: fail });
-              }}
+              onClick={() => setAsking("promote")}
             >
               {t("team.topic.promote")}
             </Button>
@@ -111,10 +110,7 @@ export function RoomView({ desk, selection, onSelect }: { desk: Desk; selection:
             <Button
               variant="neutral"
               size="compact"
-              onClick={() => {
-                const note = window.prompt(t("team.topic.conclusionPrompt"), "") ?? null;
-                if (note !== null) act.mutate({ action: "close", conclusion: note.slice(0, 120) }, { onError: fail });
-              }}
+              onClick={() => setAsking("close")}
             >
               <CheckCircle2 className="me-1 h-3.5 w-3.5" />
               {t("team.topic.close")}
@@ -203,6 +199,23 @@ export function RoomView({ desk, selection, onSelect }: { desk: Desk; selection:
         <p className="shrink-0 border-t border-border px-4 py-3 text-[12px] text-fg-3">
           {desk.space.stopped ? t("team.room.stopped") : t("team.room.readOnly")}
         </p>
+      )}
+      {topic && (
+        <AskText
+          open={asking !== null}
+          title={asking === "promote" ? t("team.topic.namePrompt") : t("team.topic.conclusionPrompt")}
+          initial={asking === "promote" ? topic.title.slice(0, 60) : ""}
+          max={asking === "promote" ? 60 : 120}
+          allowEmpty={asking === "close"}
+          confirm={asking === "promote" ? t("team.topic.promote") : t("team.topic.close")}
+          onCancel={() => setAsking(null)}
+          onAnswer={(text) => {
+            const what = asking;
+            setAsking(null);
+            if (what === "promote") act.mutate({ action: "promote", name: text }, { onError: fail });
+            else act.mutate({ action: "close", conclusion: text }, { onError: fail });
+          }}
+        />
       )}
     </section>
   );

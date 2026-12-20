@@ -5,10 +5,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SessionMarkdown } from "@/components/sessions/reader/SessionMarkdown";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { teamApi, type Desk } from "@/lib/api/team";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { AskText } from "./AskText";
 import { Meta } from "./parts";
 
 const leaf = (name: string) => name.split("/").pop() ?? name;
@@ -100,6 +102,8 @@ export function Files({ desk }: { desk: Desk }) {
     onSuccess: refresh,
     onError: fail,
   });
+  const [naming, setNaming] = useState(false);
+  const [doomed, setDoomed] = useState<string | null>(null);
   const remove = useMutation({
     mutationFn: (name: string) => teamApi.fileWrite(space, { name, remove: true, base: lib?.sha ?? "" }),
     onSuccess: () => {
@@ -149,10 +153,7 @@ export function Files({ desk }: { desk: Desk }) {
                 size="icon-compact"
                 title={t("team.files.newFolder")}
                 aria-label={t("team.files.newFolder")}
-                onClick={() => {
-                  const name = window.prompt(t("team.files.folderName"));
-                  if (name?.trim()) mkdir.mutate(name.trim());
-                }}
+                onClick={() => setNaming(true)}
               >
                 <FolderPlus className="h-4 w-4" />
               </Button>
@@ -204,7 +205,7 @@ export function Files({ desk }: { desk: Desk }) {
                     size="icon-compact"
                     className="invisible group-hover:visible"
                     aria-label={t("team.files.delete", { name: leaf(f.name) })}
-                    onClick={() => window.confirm(t("team.files.confirmDelete", { name: leaf(f.name) })) && remove.mutate(f.name)}
+                    onClick={() => setDoomed(f.name)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -220,6 +221,27 @@ export function Files({ desk }: { desk: Desk }) {
       ) : (
         <Meta className="p-6">{t("team.files.pick")}</Meta>
       )}
+      <AskText
+        open={naming}
+        title={t("team.files.folderName")}
+        max={80}
+        confirm={t("team.files.newFolder")}
+        onCancel={() => setNaming(false)}
+        onAnswer={(name) => {
+          setNaming(false);
+          mkdir.mutate(name);
+        }}
+      />
+      <ConfirmDialog
+        isOpen={doomed !== null}
+        title={t("team.files.delete", { name: leaf(doomed ?? "") })}
+        message={t("team.files.confirmDelete", { name: leaf(doomed ?? "") })}
+        pending={remove.isPending}
+        onCancel={() => setDoomed(null)}
+        onConfirm={() => {
+          if (doomed) remove.mutate(doomed, { onSettled: () => setDoomed(null) });
+        }}
+      />
     </div>
   );
 }

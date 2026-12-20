@@ -154,7 +154,7 @@ export function Composer({
               if (e.key === "ArrowDown") return e.preventDefault(), setPick((p) => (p + 1) % candidates.length);
               if (e.key === "ArrowUp") return e.preventDefault(), setPick((p) => (p - 1 + candidates.length) % candidates.length);
               if (e.key === "Enter" || e.key === "Tab") return e.preventDefault(), place(candidates[pick].login);
-              if (e.key === "Escape") return setMention(null);
+              if (e.key === "Escape") return e.preventDefault(), e.stopPropagation(), setMention(null);
             }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();

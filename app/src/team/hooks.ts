@@ -209,7 +209,12 @@ export function useDirect(login: string | null) {
   return useQuery({
     queryKey: ["team", "direct", login],
     enabled: !!login,
-    queryFn: () => teamApi.direct(login!),
+    // a conversation nobody started yet is empty, not an error: the first message starts it
+    queryFn: () =>
+      teamApi.direct(login!).catch((e: unknown) => {
+        if (e instanceof TeamError && e.status === 404) return [];
+        throw e;
+      }),
     refetchInterval: visible ? 3000 : 20000,
   });
 }

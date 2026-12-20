@@ -158,6 +158,18 @@ describe("the Team tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     await waitFor(() => expect(team.forms).toEqual([[["action", "answer"], ["reply", "5"], ["text", "Friday at ten"]]]));
   });
+
+  it("opens a conversation nobody started as empty, and the first message starts it", async () => {
+    const team = fakeTeam();
+    page();
+    fireEvent.click(await screen.findByText("Grace"));
+    expect(await screen.findByText("No messages with Grace yet.")).toBeTruthy();
+    expect(screen.queryByText(/You have no direct messages/)).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Message Grace"), { target: { value: "hello" } });
+    fireEvent.keyDown(screen.getByPlaceholderText("Message Grace"), { key: "Enter" });
+    expect(await screen.findByText("hello")).toBeTruthy();
+    expect(team.direct.map((m) => m.text)).toEqual(["hello"]);
+  });
 });
 
 describe("mentions", () => {

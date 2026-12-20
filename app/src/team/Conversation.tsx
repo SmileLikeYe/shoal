@@ -233,7 +233,6 @@ export function DirectView({ desk, login }: { desk: Desk; login: string }) {
   useEffect(() => {
     if (lines.length) void teamApi.directRead(login).catch(() => {});
   }, [login, lines.length]);
-  const notFound = error && /404|not found/i.test(String((error as Error).message));
   return (
     <section className="flex min-w-0 flex-1 flex-col" aria-label={nameOf(desk, login)}>
       <Head
@@ -243,8 +242,8 @@ export function DirectView({ desk, login }: { desk: Desk; login: string }) {
       />
       <div ref={ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-2 py-3" role="log" aria-live="polite">
         {isPending && <p className="px-4 text-body text-fg-3">{t("team.loading")}</p>}
-        {(notFound || (!isPending && !lines.length)) && <p className="px-4 text-body text-fg-3">{t("team.direct.first", { name: nameOf(desk, login) })}</p>}
-        {error && !notFound && <p className="px-4 text-body text-danger">{String((error as Error).message)}</p>}
+        {!isPending && !error && !lines.length && <p className="px-4 text-body text-fg-3">{t("team.direct.first", { name: nameOf(desk, login) })}</p>}
+        {error && <p className="px-4 text-body text-danger">{String((error as Error).message)}</p>}
         {lines.map((m) => (
           <article key={m.id} className="flex gap-3 rounded-lg px-3 py-2 hover:bg-subtle/50">
             <Face login={m.user} agent={m.user_kind === "agent"} size={28} className="mt-0.5" />

@@ -93,6 +93,7 @@ export function fakeTeam(start: { login?: string | null; desk?: Desk; messages?:
     signIn: "pending" as "pending" | "approved",
     stopped: false,
     forms: [] as [string, string][][],
+    direct: [] as { id: number; user: string; user_kind: string; text: string; created_at: number }[],
     personal: {
       self: true,
       owner: "ada",
@@ -133,6 +134,14 @@ export function fakeTeam(start: { login?: string | null; desk?: Desk; messages?:
     }
     if (/^\/api\/spaces\/lab\/groups\/7\/messages\/\d+\/reaction$/.test(path)) return ok({ ok: true });
     if (path === "/api/spaces/lab/groups/7/settings") return ok({ id: 7, ...ask.json });
+    if (path === "/channels/api/channels/@grace/messages" && ask.method === "POST") {
+      const m = { id: backend.direct.length + 1, user: "ada", user_kind: "human", text: ask.json.text, created_at: Date.now() };
+      backend.direct.push(m);
+      return ok(m, 201);
+    }
+    // a conversation nobody started is a 404, as the channels answer it
+    if (path === "/channels/api/channels/@grace/messages")
+      return backend.direct.length ? ok(backend.direct) : { status: 404, json: { message: "You have no direct messages with grace yet." }, text: null, location: null };
     if (path.startsWith("/channels/api/channels/@")) return ok([]);
     if (path === "/api/spaces/lab/team-files" && ask.method === "GET") {
       const q = new URLSearchParams(ask.path.split("?")[1] ?? "");

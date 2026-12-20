@@ -214,7 +214,11 @@ impl Client {
             req = req.bearer_auth(token.expose());
         }
         if let Some(session) = &self.session {
-            req = req.header(reqwest::header::COOKIE, format!("ss_session={}", session.expose()));
+            // the site's own origin, as its pages send it: a write on the person's session is refused without it
+            // where the site checks that writes come from itself (the channels' private chats)
+            req = req
+                .header(reqwest::header::COOKIE, format!("ss_session={}", session.expose()))
+                .header(reqwest::header::ORIGIN, &self.site);
         }
         req
     }
@@ -335,6 +339,7 @@ pub(crate) mod testing {
         pub query: String,
         pub authorization: Option<String>,
         pub cookie: Option<String>,
+        pub origin: Option<String>,
         pub content_type: Option<String>,
         pub body: String,
     }
@@ -398,6 +403,11 @@ pub(crate) mod testing {
                         cookie: parts
                             .headers
                             .get("cookie")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string),
+                        origin: parts
+                            .headers
+                            .get("origin")
                             .and_then(|v| v.to_str().ok())
                             .map(str::to_string),
                         content_type: parts

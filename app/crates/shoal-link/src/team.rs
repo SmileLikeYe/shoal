@@ -282,6 +282,8 @@ mod tests {
         assert_eq!(blob(&client, "/api/spaces/lab/chat-images/3").await.unwrap(), "data:image/png;base64,UE5H");
         let seen = site.seen();
         assert!(seen.iter().all(|s| s.cookie.as_deref() == Some("ss_session=sess") && s.authorization.is_none()));
+        // the site's own origin goes with it: the channels refuse a write on a session without it
+        assert!(seen.iter().all(|s| s.origin.as_deref() == Some(site.origin.as_str())));
         assert_eq!(seen[1].content_type.as_deref(), Some("application/x-www-form-urlencoded"));
         assert!(seen[3].content_type.as_deref().unwrap().starts_with("multipart/form-data"));
         assert!(seen[3].body.contains("filename=\"notes.md\"") && seen[3].body.contains("# hi"));

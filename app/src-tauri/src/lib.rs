@@ -228,6 +228,8 @@ pub fn run() {
             commands::team::shoal_team_blob,
             commands::team::shoal_team_url,
             commands::team::shoal_standby,
+            commands::team::shoal_team_put_file,
+            commands::team::shoal_team_save,
             commands::team::shoal_team_delivery,
             commands::team::shoal_set_team_delivery,
             commands::link::shoal_task,

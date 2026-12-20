@@ -375,6 +375,20 @@ pub async fn shoal_team_blob(path: String) -> Result<String, String> {
     })
 }
 
+/// `shoal_team_put_file`: a file of this computer into the team's files.
+pub async fn shoal_team_put_file(path: String, name: String, file: String, base: String) -> Result<crate::team::Answer, String> {
+    let link = current();
+    let Some(client) = as_person(&link) else { return Ok(signed_out()) };
+    person_answer(crate::team::put_file(&client, &path, &name, Path::new(&file), &base).await, &link.site)
+}
+
+/// `shoal_team_save`: a file of the space saved where the person chose; its size.
+pub async fn shoal_team_save(path: String, to: String) -> Result<u64, String> {
+    let link = current();
+    let client = as_person(&link).ok_or_else(|| "signed_out".to_string())?;
+    crate::team::save(&client, &path, Path::new(&to)).await.map_err(|e| e.message().to_string())
+}
+
 /// `shoal_team_url`: the site's address for a path of a team space, for what opens in the browser.
 pub fn shoal_team_url(path: String) -> Result<String, String> {
     let path = crate::team::checked(&path)?;

@@ -117,3 +117,13 @@ pub fn setup(app: &tauri::AppHandle) {
         }
     });
 }
+
+#[tauri::command]
+pub async fn shoal_team_put_file(path: String, name: String, file: String, base: String) -> Result<Answer, String> {
+    shoal::shoal_team_put_file(path, name, file, base).await
+}
+
+#[tauri::command]
+pub async fn shoal_team_save(path: String, to: String) -> Result<u64, String> {
+    shoal::shoal_team_save(path, to).await
+}

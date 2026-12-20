@@ -127,6 +127,8 @@ its TS types (`src/lib/api/*.ts`, `src/types*.ts`). `—` is no arguments.
 | `shoal_team_blob` | `lib/api/team.ts` | `{ path }` | `string`: a `data:` URL, at most 20 MB |
 | `shoal_team_delivery` | `lib/api/team.ts` | — | `boolean`: whether the app types the team's prompts into its terminals (off until the person turns it on) |
 | `shoal_team_request` | `lib/api/team.ts` | `{ ask: { method, path, json, form } }`, `path` a team space's (`/api/spaces/`, `/api/team-inbox/`, `/api/desktop/`, `/channels/api/`, `/spaces/`) | `TeamAnswer`: `{ status, json, text, location }`; `status` 401 with `{ signed_out: true }` once the site ended the session |
+| `shoal_team_put_file` | `lib/api/team.ts` | `{ path, name, file, base }`: a file of this computer into the team's files as `name`, on the version `base` | `TeamAnswer`; 25 MB at most |
+| `shoal_team_save` | `lib/api/team.ts` | `{ path, to }` | `number`: the bytes saved at `to` |
 | `shoal_team_upload` | `lib/api/team.ts` | `{ path, fields: [name, value][], files: { field, path }[] }` | `TeamAnswer`; 25 MB in all |
 | `shoal_team_url` | `lib/api/team.ts` | `{ path }` | `string`: the site's address for it |
 | `shoal_spaces` | `lib/api/shoal.ts` | — | `ShoalSpace[]` |

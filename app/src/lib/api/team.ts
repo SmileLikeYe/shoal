@@ -200,6 +200,74 @@ export interface StandbyStatus {
   here: boolean;
 }
 
+/** A folder of the team's files, as `GET /api/spaces/:space/team-files` reads it */
+export interface Library {
+  sha: string | null;
+  folders: string[];
+  files: { name: string; size: number; url: string }[];
+  context: string | null;
+  readonly: string[];
+  storage?: { used: number; limit: number } | null;
+}
+
+/** What `GET /api/spaces/:space/health` says of the space's work */
+export interface Health {
+  stopped: boolean;
+  agents: {
+    name: string;
+    last: number;
+    active: number;
+    waiting: number;
+    queued: number;
+    idle: boolean;
+    running: boolean;
+    working: boolean;
+    claims: { project: string; issue: number; branch: string }[];
+    group?: number | null;
+    message?: number | null;
+  }[];
+  routes: { project: string; branch: string; sha: string; by: string | null; last: number; active: boolean; quiet: boolean; running: boolean }[];
+}
+
+export interface Control {
+  stopped: boolean;
+  at?: number;
+  by?: string;
+  receipts: { name: string; received_at: number | null }[];
+  held: string | null;
+}
+
+/** One question to a Personal Agent, with what answered it */
+export interface Exchange {
+  id: number;
+  asker: string;
+  question: string;
+  created_at: number;
+  deadline: number;
+  quote: string | null;
+  answer: string | null;
+  generated: boolean;
+  memory_id: number | null;
+  working: boolean;
+  waiting: boolean;
+}
+
+export interface PersonalChat {
+  self: boolean;
+  owner: string;
+  enabled: boolean;
+  client: string | null;
+  status: "online" | "busy" | "offline" | "off";
+  /** a teammate's own questions, oldest first */
+  exchanges?: Exchange[];
+  /** the owner's: waiting for their reply, and answered, newest first */
+  waiting?: Exchange[];
+  answered?: Exchange[];
+  memories?: { id: number; body: string; labels: string[]; shared: boolean; created_at: number | null; citations: number }[];
+  instructions?: { profile: string; handoff: string; allow_chat: boolean };
+  agents?: { id: string; login: string; client: string; model: string | null; busy: boolean; chosen: boolean }[];
+}
+
 /** A message of a direct conversation, as the channels give it (`channels/src`) */
 export interface DirectMessage {
   id: number;
@@ -313,6 +381,33 @@ export const teamApi = {
     topic: number,
     body: { action: "promote" | "lead" | "close" | "reopen"; name?: string; agent?: string; conclusion?: string; accept?: number },
   ) => teamApi.post<Topic>(`${spacePath(space)}/topics/${topic}`, body),
+
+  // the team's files
+  files: (space: string, folder?: string) =>
+    teamApi.get<Library>(`${spacePath(space)}/team-files${folder ? `?folder=${enc(folder)}` : ""}`),
+  fileText: async (space: string, name: string, sha: string) => {
+    const f = await teamApi.get<{ content: string }>(`${spacePath(space)}/team-files?at=${enc(sha)}&name=${enc(name)}`);
+    const bytes = Uint8Array.from(atob(f.content), (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  },
+  filePreview: (space: string, name: string, sha: string) =>
+    teamApi.blob(`${spacePath(space)}/team-files?at=${enc(sha)}&name=${enc(name)}&preview=1`),
+  filePut: (space: string, name: string, file: string, base: string) =>
+    ok(invoke<TeamAnswer>("shoal_team_put_file", { path: `${spacePath(space)}/team-files`, name, file, base })),
+  fileWrite: (space: string, body: { name?: string; folder?: string; content?: string; base: string; remove?: boolean; edit?: boolean }) =>
+    teamApi.post<{ name: string; sha: string }>(`${spacePath(space)}/team-files`, body),
+  fileSave: (space: string, name: string, sha: string, to: string) =>
+    invoke<number>("shoal_team_save", { path: `${spacePath(space)}/team-files?at=${enc(sha)}&name=${enc(name)}&download=1`, to }),
+
+  // how the space's work goes
+  health: (space: string) => teamApi.get<Health>(`${spacePath(space)}/health`),
+  control: (space: string) => teamApi.get<Control>(`${spacePath(space)}/control`),
+  setControl: (space: string, action: "stop" | "resume") => teamApi.post<Control>(`${spacePath(space)}/control`, { action }),
+
+  // Personal Agents
+  personal: (space: string, owner: string) => teamApi.get<PersonalChat>(`${spacePath(space)}/personal/${enc(owner)}`),
+  personalDo: (space: string, owner: string, fields: [string, string][]) =>
+    teamApi.form(`/spaces/${enc(space)}/personal/${enc(owner)}`, fields),
 
   // direct conversations, as the channels have them
   direct: (login: string, after?: number) =>

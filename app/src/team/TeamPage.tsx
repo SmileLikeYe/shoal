@@ -4,9 +4,13 @@ import { useTranslation } from "react-i18next";
 
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { Button } from "@/components/ui/button";
+import { PageTabs } from "@/components/ui/page-tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TeamError } from "@/lib/api/team";
 import { DirectView, RoomView } from "./Conversation";
+import { Files } from "./Files";
+import { Ops } from "./Ops";
+import { Personal } from "./Personal";
 import { useDesk, useMe, usePerson, useSignOut } from "./hooks";
 import { openOnSite } from "./parts";
 import { RoomInfo } from "./RoomInfo";
@@ -43,6 +47,7 @@ export function TeamPage() {
   const spaces = me?.spaces.map((s) => s.login);
   const [space, setSpace] = useKeptSpace(spaces);
   const [selected, setSelected] = useState<Selection | null>(null);
+  const [section, setSection] = useState<"chat" | "files" | "ops" | "personal">("chat");
   const group = selected?.kind === "room" ? selected.id : selected?.kind === "topic" ? selected.group : undefined;
   const { data: desk, error: deskError } = useDesk(signedIn ? space : null, group);
   const signOut = useSignOut();
@@ -138,6 +143,25 @@ export function TeamPage() {
   return (
     <>
       {header}
+      {desk && (
+        <div className="shrink-0 border-b border-border px-5">
+          <PageTabs
+            aria-label={t("team.sections")}
+            size="sm"
+            value={section}
+            onValueChange={setSection}
+            items={[
+              { value: "chat", label: t("team.section.chat") },
+              { value: "files", label: t("team.section.files") },
+              { value: "ops", label: t("team.section.ops") },
+              {
+                value: "personal",
+                label: desk.pending_personal ? `${t("team.section.personal")} · ${desk.pending_personal}` : t("team.section.personal"),
+              },
+            ]}
+          />
+        </div>
+      )}
       <div id="main-content" className="flex min-h-0 flex-1">
         {failed && !desk ? (
           <p className="p-6 text-body text-danger" role="alert">
@@ -145,6 +169,14 @@ export function TeamPage() {
           </p>
         ) : !desk ? (
           <p className="p-6 text-body text-fg-3">{t("team.loading")}</p>
+        ) : section !== "chat" ? (
+          section === "files" ? (
+            <Files desk={desk} />
+          ) : section === "ops" ? (
+            <Ops desk={desk} />
+          ) : (
+            <Personal desk={desk} />
+          )
         ) : (
           <>
             <RoomList desk={desk} selected={selected} onSelect={setSelected} />

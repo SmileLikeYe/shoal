@@ -188,6 +188,38 @@ pub async fn blob(client: &Client, path: &str) -> Result<String, SiteError> {
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
 }
 
+/// Puts a file of this computer into the team's files as `name`, as the space's JSON write takes it (base64), on the
+/// version `base` the person saw; refused over [`UPLOAD_LIMIT`].
+pub async fn put_file(client: &Client, path: &str, name: &str, file: &std::path::Path, base: &str) -> Result<Answer, SiteError> {
+    let size = std::fs::metadata(file).map_err(|e| SiteError::Permanent { status: 400, message: e.to_string() })?.len();
+    if size > UPLOAD_LIMIT {
+        return Err(SiteError::Permanent { status: 413, message: "Files may total at most 25 MB.".into() });
+    }
+    let bytes = std::fs::read(file).map_err(|e| SiteError::Permanent { status: 400, message: e.to_string() })?;
+    let json = serde_json::json!({
+        "name": name,
+        "content": base64::engine::general_purpose::STANDARD.encode(&bytes),
+        "encoding": "base64",
+        "base": base,
+    });
+    request(client, &Ask { method: "POST".into(), path: path.into(), json: Some(json), form: None }).await
+}
+
+/// Saves a file of the space to `to` on this computer, whole.
+pub async fn save(client: &Client, path: &str, to: &std::path::Path) -> Result<u64, SiteError> {
+    let path = checked(path).map_err(|m| SiteError::Permanent { status: 400, message: m })?;
+    let failed = |e: reqwest::Error| SiteError::network(client.site(), e);
+    let res = client.request(Method::GET, path).send().await.map_err(failed)?;
+    let status = res.status().as_u16();
+    if !(200..300).contains(&status) {
+        let body = res.text().await.unwrap_or_default();
+        return Err(SiteError::from_status(status, &body, None));
+    }
+    let bytes = res.bytes().await.map_err(failed)?;
+    std::fs::write(to, &bytes).map_err(|e| SiteError::Permanent { status: 500, message: e.to_string() })?;
+    Ok(bytes.len() as u64)
+}
+
 fn mime_of(name: &str) -> &'static str {
     let ext = name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
     match ext.as_str() {

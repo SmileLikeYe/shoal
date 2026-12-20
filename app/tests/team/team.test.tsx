@@ -127,6 +127,37 @@ describe("the Team tab", () => {
       }),
     );
   });
+
+  it("shows the team's files, and a Markdown file as it reads", async () => {
+    fakeTeam();
+    page();
+    fireEvent.click(await screen.findByRole("tab", { name: "Files" }));
+    expect(await screen.findByText("notes")).toBeTruthy();
+    fireEvent.click(screen.getByText("plan.md"));
+    expect(await screen.findByText("Ship on Friday")).toBeTruthy();
+  });
+
+  it("shows how the work goes, and lets an admin pause it", async () => {
+    const team = fakeTeam();
+    page();
+    fireEvent.click(await screen.findByRole("tab", { name: "Work" }));
+    expect(await screen.findByText("In progress")).toBeTruthy();
+    const pause = await screen.findByRole("button", { name: "Pause work" });
+    await waitFor(() => expect(pause).not.toBeDisabled());
+    fireEvent.click(pause);
+    await waitFor(() => expect(team.stopped).toBe(true));
+    expect(await screen.findByRole("button", { name: "Resume work" })).toBeTruthy();
+  });
+
+  it("lets the person answer what waits for them at their Personal Agent", async () => {
+    const team = fakeTeam();
+    page();
+    fireEvent.click(await screen.findByRole("tab", { name: "Personal Agents" }));
+    expect(await screen.findByText("When is the review?")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply to Grace" }), { target: { value: "Friday at ten" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    await waitFor(() => expect(team.forms).toEqual([[["action", "answer"], ["reply", "5"], ["text", "Friday at ten"]]]));
+  });
 });
 
 describe("mentions", () => {

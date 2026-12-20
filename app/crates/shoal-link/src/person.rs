@@ -21,8 +21,9 @@ const SERVICE: &str = "Shoal Workbench";
 /// Where the session is kept.
 #[derive(Debug, Clone)]
 pub enum Store {
-    /// The system's keychain.
-    Keychain,
+    /// The system's keychain; where it cannot keep the session (no default keychain, a locked one the person will not
+    /// open), a file per site in this folder, readable by its user alone, so that an approved sign-in is not lost.
+    Keychain(PathBuf),
     /// A file per site in this folder, readable by its user alone (systems without a keychain, and tests).
     Folder(PathBuf),
 }
@@ -30,10 +31,11 @@ pub enum Store {
 impl Store {
     /// The keychain where the system has one the app can use; else `~/.shoal/desktop/`.
     pub fn system(home: &std::path::Path) -> Self {
+        let folder = home.join(".shoal").join("desktop");
         if cfg!(any(target_os = "macos", windows)) {
-            Store::Keychain
+            Store::Keychain(folder)
         } else {
-            Store::Folder(home.join(".shoal").join("desktop"))
+            Store::Folder(folder)
         }
     }
 
@@ -46,9 +48,10 @@ impl Store {
     }
 
     pub fn read(&self, site: &str) -> Option<Kept> {
+        let from_file = |dir: &PathBuf| std::fs::read_to_string(Self::file(dir, site)).ok();
         let text = match self {
-            Store::Keychain => keychain::get(SERVICE, &site_authority(site))?,
-            Store::Folder(dir) => std::fs::read_to_string(Self::file(dir, site)).ok()?,
+            Store::Keychain(dir) => keychain::get(SERVICE, &site_authority(site)).or_else(|| from_file(dir))?,
+            Store::Folder(dir) => from_file(dir)?,
         };
         let v: Value = serde_json::from_str(&text).ok()?;
         Some(Kept {
@@ -59,19 +62,32 @@ impl Store {
 
     pub fn write(&self, site: &str, kept: &Kept) -> Result<(), String> {
         let text = json!({ "login": kept.login, "session": kept.session.expose() }).to_string();
+        let to_file = |dir: &PathBuf| {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            write_private(&Self::file(dir, site), &text).map_err(|e| e.to_string())
+        };
         match self {
-            Store::Keychain => keychain::set(SERVICE, &site_authority(site), &text),
-            Store::Folder(dir) => {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-                let path = Self::file(dir, site);
-                write_private(&path, &text).map_err(|e| e.to_string())
-            }
+            Store::Keychain(dir) => match keychain::set(SERVICE, &site_authority(site), &text) {
+                Ok(()) => {
+                    // an older copy kept beside it while the keychain could not
+                    let _ = std::fs::remove_file(Self::file(dir, site));
+                    Ok(())
+                }
+                Err(e) => {
+                    log::warn!("person: the keychain cannot keep the session ({e}); keeping it in a private file");
+                    to_file(dir)
+                }
+            },
+            Store::Folder(dir) => to_file(dir),
         }
     }
 
     pub fn forget(&self, site: &str) {
         match self {
-            Store::Keychain => keychain::delete(SERVICE, &site_authority(site)),
+            Store::Keychain(dir) => {
+                keychain::delete(SERVICE, &site_authority(site));
+                let _ = std::fs::remove_file(Self::file(dir, site));
+            }
             Store::Folder(dir) => {
                 let _ = std::fs::remove_file(Self::file(dir, site));
             }
@@ -265,6 +281,30 @@ mod tests {
     use serial_test::serial;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+
+    #[test]
+    fn a_session_the_keychain_does_not_have_is_read_from_the_private_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let site = "http://127.0.0.1:59999";
+        let kept = Kept { login: "ada".into(), session: Secret::new("s-1") };
+        Store::Folder(dir.path().to_path_buf()).write(site, &kept).unwrap();
+        let read = Store::Keychain(dir.path().to_path_buf()).read(site).unwrap();
+        assert_eq!((read.login.as_str(), read.session.expose()), ("ada", "s-1"));
+    }
+
+    /// Where there is no keychain to keep it in (here the stand-in of systems without one), the approved session goes to
+    /// the private file and is read back from it: the person is not asked to sign in again for nothing
+    #[cfg(not(any(target_os = "macos", windows)))]
+    #[test]
+    fn a_keychain_that_cannot_keep_the_session_leaves_it_in_the_private_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::Keychain(dir.path().to_path_buf());
+        let site = "http://127.0.0.1:59998";
+        store.write(site, &Kept { login: "ada".into(), session: Secret::new("s-2") }).unwrap();
+        assert_eq!(store.read(site).unwrap().session.expose(), "s-2");
+        store.forget(site);
+        assert!(store.read(site).is_none());
+    }
 
     #[tokio::test]
     #[serial]

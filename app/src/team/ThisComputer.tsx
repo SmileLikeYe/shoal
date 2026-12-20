@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Monitor } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -73,44 +72,48 @@ function Listener({ space, login, kit }: { space: string; login: string; kit: st
 }
 
 /**
- * What this computer does for the space: each of its agents' listener (`shoal standby`), and whether the app types
+ * What this computer does for a space: each of its agents' listener (`shoal standby`), and whether the app types
  * the room's prompts into the sessions its own terminals run. Nothing is turned on until the person does.
  */
-export function ThisComputer({ desk }: { desk: Desk }) {
+export function ThisComputer({ space }: { space: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data: link } = useShoalLink();
+  const { data: desk, error } = useQuery({
+    queryKey: ["team", "desk", space],
+    queryFn: () => teamApi.desk(space) as Promise<Desk>,
+  });
   const { data: delivery } = useQuery({ queryKey: ["team", "delivery"], queryFn: teamApi.delivery });
   const setDelivery = useMutation({
     mutationFn: teamApi.setDelivery,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["team", "delivery"] }),
     onError: (e) => toast.error(String((e as Error).message ?? e)),
   });
-  const inSpace = new Set(desk.agents.map((a) => a.login));
+  const inSpace = new Set((desk?.agents ?? []).map((a) => a.login));
   const mine = (link?.agents ?? []).filter((a) => a.key && inSpace.has(a.login) && ["codex", "claude-code"].includes(a.kit));
   return (
-    <section className="border-t border-border px-3 py-3" aria-label={t("team.computer.title")}>
-      <h3 className="mb-2 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-fg-3">
-        <Monitor className="h-3.5 w-3.5" />
-        {t("team.computer.title")}
-      </h3>
-      {mine.length === 0 ? (
-        <p className="px-1 text-[11px] leading-4 text-fg-3">{t("team.computer.none")}</p>
+    <section aria-label={t("team.computer.title")}>
+      {error ? (
+        <p className="text-[12px] text-danger">{String((error as Error).message)}</p>
+      ) : !desk ? (
+        <p className="text-[12px] text-fg-3">{t("team.loading")}</p>
+      ) : mine.length === 0 ? (
+        <p className="text-[12px] leading-5 text-fg-3">{t("team.computer.none")}</p>
       ) : (
         <ul className="space-y-2">
           {mine.map((a) => (
-            <Listener key={a.login} space={desk.space.login} login={a.login} kit={a.kit} />
+            <Listener key={a.login} space={space} login={a.login} kit={a.kit} />
           ))}
         </ul>
       )}
-      <div className="mt-3 flex items-start gap-2 px-1">
+      <div className="mt-4 flex items-start gap-2">
         <Switch
           checked={!!delivery}
           onCheckedChange={(on) => setDelivery.mutate(on)}
           aria-label={t("team.computer.delivery")}
           className="mt-0.5"
         />
-        <span className="text-[11px] leading-4 text-fg-2">
+        <span className="text-[12px] leading-5 text-fg-2">
           {t("team.computer.delivery")}
           <span className="block text-fg-3">{t("team.computer.deliveryHint")}</span>
         </span>

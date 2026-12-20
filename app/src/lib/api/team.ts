@@ -416,3 +416,32 @@ export const teamApi = {
     teamApi.post<DirectMessage>(`/channels/api/channels/@${enc(login)}/messages`, { text }),
   directRead: (login: string) => teamApi.post(`/channels/api/channels/@${enc(login)}/read`, {}),
 };
+
+/** Where on the main window the Team tab shows the site's pages, in the window's logical pixels */
+export interface ViewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** What the Team tab hears from the site's pages it shows (`team_view::Heard`) */
+export type ViewHeard =
+  | { kind: "page"; url: string; loading: boolean }
+  | { kind: "signed_out" }
+  | { kind: "download"; name: string; path: string; done: boolean; ok: boolean };
+
+/** The event the pages are heard on */
+export const VIEW_EVENT = "team-view";
+
+/** The site's own team space pages, laid over the Team tab and signed in as the person (`team_view.rs`) */
+export const teamView = {
+  show: (bounds: ViewBounds, path?: string) => invoke<void>("team_view_show", { bounds, path: path ?? null }),
+  bounds: (bounds: ViewBounds) => invoke<void>("team_view_bounds", { bounds }),
+  hide: () => invoke<void>("team_view_hide"),
+  /** A path on the site, or `back`, `forward`, `reload` */
+  go: (to: string) => invoke<void>("team_view_go", { to }),
+  url: () => invoke<string | null>("team_view_url"),
+  reveal: () => invoke<void>("team_view_reveal"),
+  close: () => invoke<void>("team_view_close"),
+};

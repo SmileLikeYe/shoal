@@ -1,17 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { teamApi, TeamError, type Desk, type Feed, type SignInAsked } from "@/lib/api/team";
-
-/** How often the open space is asked whether anything it shows changed; the site answers `{version}` while not. */
-export const DESK_POLL_MS = 2000;
-/** While the window is hidden, much less often */
-export const DESK_IDLE_MS = 15000;
+import { teamApi, TeamError, teamView, type SignInAsked } from "@/lib/api/team";
 
 export const personKey = ["team", "person"] as const;
 export const meKey = ["team", "me"] as const;
-const deskKey = (space: string) => ["team", "desk", space] as const;
-const feedKey = (space: string, group: number, thread?: number) => ["team", "feed", space, group, thread ?? 0] as const;
 
 /** Who the app is signed in as on this computer's site */
 export function usePerson() {
@@ -95,126 +88,11 @@ export function useSignIn() {
 export function useSignOut() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: teamApi.signOut,
+    // the pages go first, with their cookie: the session they were signed in with ends next
+    mutationFn: async () => {
+      await teamView.close().catch(() => undefined);
+      await teamApi.signOut();
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["team"] }),
-  });
-}
-
-function useVisible() {
-  const [visible, setVisible] = useState(() => typeof document === "undefined" || !document.hidden);
-  useEffect(() => {
-    const on = () => setVisible(!document.hidden);
-    document.addEventListener("visibilitychange", on);
-    return () => document.removeEventListener("visibilitychange", on);
-  }, []);
-  return visible;
-}
-
-/**
- * One space as one reading (`GET /api/spaces/:space/desk`), asked again every couple of seconds with the version
- * it has: the site answers the version alone while nothing changed, and the whole reading when something did.
- */
-export function useDesk(space: string | null, group?: number) {
-  const qc = useQueryClient();
-  const visible = useVisible();
-  const last = useRef<Desk | null>(null);
-  useEffect(() => {
-    last.current = null;
-  }, [space, group]);
-  return useQuery({
-    queryKey: space ? [...deskKey(space), group ?? 0] : ["team", "desk", "none"],
-    enabled: !!space,
-    queryFn: async () => {
-      const kept = last.current;
-      const read = await teamApi.desk(space!, group, kept?.version);
-      if ("rooms" in read) {
-        // something changed: the open room's messages are read again too
-        if (kept && group) qc.invalidateQueries({ queryKey: ["team", "feed", space!, group] });
-        last.current = read as Desk;
-        return read as Desk;
-      }
-      return kept!;
-    },
-    refetchInterval: visible ? DESK_POLL_MS : DESK_IDLE_MS,
-    retry: (n, e) => !(e instanceof TeamError && e.status < 500) && n < 2,
-    // another room of the same space: what was shown stays until its reading comes
-    placeholderData: (previous) => (previous?.space.login === space ? previous : undefined),
-  });
-}
-
-/** A room's last fifty messages (or one thread of it) */
-export function useFeed(space: string | null, group: number | null, thread?: number) {
-  return useQuery<Feed>({
-    queryKey: space && group ? feedKey(space, group, thread) : ["team", "feed", "none"],
-    enabled: !!space && !!group,
-    queryFn: () => teamApi.feed(space!, group!, { thread }),
-    staleTime: 1000,
-  });
-}
-
-/** Earlier messages, a page at a time, before the first one shown */
-export async function earlier(space: string, group: number, before: number) {
-  return teamApi.feed(space, group, { before });
-}
-
-/** Sends a message and reads the room again at once */
-export function useSend(space: string, group: number) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (m: { text: string; replyTo?: number; decision?: boolean; files?: string[]; context?: number[] }) =>
-      m.files?.length
-        ? teamApi.sendWithFiles(space, group, m.text, m.files, m.replyTo)
-        : teamApi.send(space, group, { text: m.text, reply_to: m.replyTo, decision: m.decision || undefined, context: m.context }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["team", "feed", space, group] });
-      qc.invalidateQueries({ queryKey: deskKey(space) });
-    },
-  });
-}
-
-export function useReact(space: string, group: number) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (r: { message: number; emoji: string; active: boolean }) => teamApi.react(space, group, r.message, r.emoji, r.active),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["team", "feed", space, group] }),
-  });
-}
-
-/** Any action of the space that changes what the desk shows: the desk and the room are read again after it */
-export function useTeamAction<A>(space: string, act: (a: A) => Promise<unknown>) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: act,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: deskKey(space) });
-      qc.invalidateQueries({ queryKey: ["team", "feed", space] });
-    },
-  });
-}
-
-/** A picture of the space, fetched through the shell once and kept */
-export function useBlob(path: string | null) {
-  return useQuery({
-    queryKey: ["team", "blob", path],
-    enabled: !!path,
-    queryFn: () => teamApi.blob(path!),
-    staleTime: Infinity,
-    gcTime: 10 * 60_000,
-  });
-}
-
-/** A direct conversation, read again every few seconds while it is open */
-export function useDirect(login: string | null) {
-  const visible = useVisible();
-  return useQuery({
-    queryKey: ["team", "direct", login],
-    enabled: !!login,
-    // a conversation nobody started yet is empty, not an error: the first message starts it
-    queryFn: () =>
-      teamApi.direct(login!).catch((e: unknown) => {
-        if (e instanceof TeamError && e.status === 404) return [];
-        throw e;
-      }),
-    refetchInterval: visible ? 3000 : 20000,
   });
 }

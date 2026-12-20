@@ -1,12 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import i18n from "i18next";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { en } from "@/i18n/locales";
-import { mentionAt, showMentions } from "@/team/parts";
-import { TeamPage } from "@/team/TeamPage";
-import { aDesk, aMessage, fakeTeam } from "../msw/team";
+import { forgetView } from "@/team/SiteView";
+import { spaceOf, startOf, TeamPage } from "@/team/TeamPage";
+import { fakeTeam } from "../msw/team";
+import { emitTauriEvent } from "../msw/tauriMocks";
 import { createTestQueryClient } from "../utils/testQueryClient";
 
 vi.mock("@/lib/toast", () => ({
@@ -20,168 +21,135 @@ const page = () =>
     </QueryClientProvider>,
   );
 
+/** The tab's place for the pages, where a laid-out window would put it (jsdom lays nothing out) */
+const AREA = { x: 220, y: 52, left: 220, top: 52, width: 780, height: 598, right: 1000, bottom: 650 };
+
 beforeEach(async () => {
   localStorage.clear();
+  forgetView();
   // the page's own words, as a person reads them (this file's i18n only)
   i18n.addResourceBundle("en", "translation", en, true, true);
   await i18n.changeLanguage("en");
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const r = this.dataset.testid === "team-site-view" || this.getAttribute("role") === "dialog" ? AREA : { x: 0, y: 0, left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+    return { ...r, toJSON: () => r } as DOMRect;
+  });
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const heard = (payload: unknown) => act(() => emitTauriEvent("team-view", payload));
+
 describe("the Team tab", () => {
-  it("asks the person to sign in as themself, shows the code, and opens the space once it is approved", async () => {
+  it("asks the person to sign in as themself, then shows the site's own pages of their space over the tab", async () => {
     const team = fakeTeam({ login: null });
     page();
     fireEvent.click(await screen.findByRole("button", { name: "Sign in with the browser" }));
     expect(await screen.findByText("WXYZ-1234")).toBeTruthy();
     expect(team.sent("open_external")[0]).toEqual({ url: "https://shoal.example/desktop/WXYZ-1234" });
     team.signIn = "approved";
-    expect(await screen.findByRole("button", { name: /general/ }, { timeout: 6000 })).toBeTruthy();
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(1), { timeout: 6000 });
+    expect(team.sent("team_view_show")[0]).toEqual({
+      bounds: { x: 220, y: 52, width: 780, height: 598 },
+      path: "/spaces/lab/chat",
+    });
   }, 10_000);
 
-  it("lists the rooms, agents and people, and shows a room's messages with mentions by name and where each request stands", async () => {
-    fakeTeam({
-      messages: [
-        aMessage(1, { text: "@ada-claude please look at the logs" }),
-        aMessage(2, {
-          by: "ada-claude",
-          agent: true,
-          text: "Looking now",
-          deliveries: [],
-        }),
-        aMessage(3, {
-          text: "@ada-claude and once more",
-          deliveries: [
-            {
-              message_id: 3,
-              name: "ada-claude",
-              received_at: Date.now(),
-              started_at: Date.now(),
-              completed_at: null,
-              completion_id: null,
-              before_listener: false,
-              listener_client: "claude-code",
-              listener_model: null,
-              listener_tokens: null,
-              listener_error: null,
-              listener_failed_at: null,
-              replied: null,
-              delegated: null,
-              waiting: null,
-            },
-          ],
-        }),
-      ],
-    });
+  it("opens at the space last open, and keeps the place of the pages when the tab shows again", async () => {
+    const team = fakeTeam({ spaces: ["lab", "kitchen"] });
+    localStorage.setItem("shoal.team.space", "kitchen");
+    const first = page();
+    await waitFor(() => expect(team.sent("team_view_show")[0]?.path).toBe("/spaces/kitchen/chat"));
+    first.unmount();
+    await waitFor(() => expect(team.sent("team_view_hide").length).toBeGreaterThan(0));
     page();
-    const log = await screen.findByRole("log");
-    await within(log).findByText(/please look at the logs/);
-    expect(within(log).getByText(/@Ada's Claude please look/)).toBeTruthy();
-    expect(within(log).getByText(/Ada's Claude · working/)).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Rooms, agents and conversations" });
-    expect(within(nav).getByText("Grace")).toBeTruthy();
-    expect(within(nav).getByText(/^Listening/)).toBeTruthy();
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(2));
+    expect(team.sent("team_view_show")[1].path).toBeNull();
   });
 
-  it("sends what the person writes, with Enter, as their own message", async () => {
+  it("follows the pages to another space, and remembers it", async () => {
+    const team = fakeTeam({ spaces: ["lab", "kitchen"] });
+    page();
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(1));
+    heard({ kind: "page", url: "https://shoal.example/spaces/kitchen/ops", loading: false });
+    expect(localStorage.getItem("shoal.team.space")).toBe("kitchen");
+    fireEvent.click(screen.getByRole("button", { name: "Team chat" }));
+    await waitFor(() => expect(team.sent("team_view_go")).toContainEqual({ to: "/spaces/kitchen/chat" }));
+  });
+
+  it("gets about the pages from its header", async () => {
     const team = fakeTeam();
     page();
-    const box = await screen.findByRole("textbox", { name: "Message general" });
-    fireEvent.change(box, { target: { value: "Hello lab", selectionStart: 9 } });
-    fireEvent.keyDown(box, { key: "Enter" });
-    await waitFor(() => expect(team.asked.some((a) => a.method === "POST" && a.json?.text === "Hello lab")).toBe(true));
-    expect(await screen.findByText("Hello lab")).toBeTruthy();
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(team.sent("team_view_go")).toEqual([{ to: "back" }, { to: "forward" }, { to: "reload" }]));
+    fireEvent.click(screen.getByRole("button", { name: "Open on the site" }));
+    await waitFor(() => expect(team.sent("open_external")).toEqual([{ url: "https://shoal.example/spaces/lab/chat" }]));
   });
 
-  it("offers the space's agents and people after @, and puts the chosen login in", async () => {
-    fakeTeam();
-    page();
-    const box = (await screen.findByRole("textbox", { name: "Message general" })) as HTMLTextAreaElement;
-    fireEvent.change(box, { target: { value: "ask @ad", selectionStart: 7 } });
-    const list = await screen.findByRole("listbox", { name: "Mention" });
-    expect(within(list).queryByText("Grace")).toBeNull();
-    fireEvent.mouseDown(within(list).getByText("Ada's Claude"));
-    expect(box.value).toBe("ask @ada-claude ");
-  });
-
-  it("leaves typing into the app's terminals off until the person turns it on", async () => {
+  it("hides the pages while its own dialog is over them: this computer's listeners and typing into terminals", async () => {
     const team = fakeTeam();
     page();
-    const toggle = await screen.findByRole("switch", { name: "Type the team's prompts into the app's terminals" });
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(toggle);
-    await waitFor(() => expect(team.sent("shoal_set_team_delivery")).toEqual([{ on: true }]));
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(1));
+    heard({ kind: "page", url: "https://shoal.example/spaces/lab/chat", loading: false });
+    fireEvent.click(screen.getByRole("button", { name: "This computer" }));
+    expect(await screen.findByText("@ada-claude")).toBeTruthy();
+    await waitFor(() => expect(team.sent("team_view_hide").length).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Listen" }));
+    await waitFor(() => expect(team.sent("shoal_standby")).toContainEqual({ space: "lab", action: "on", client: "claude-code", trust: "read-only" }));
+    fireEvent.click(screen.getByRole("switch", { name: /Type the team's prompts/ }));
+    await waitFor(() => expect(team.delivery).toBe(true));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(2));
   });
 
-  it("turns this computer's agent's listener on, read-only unless full trust was chosen", async () => {
+  it("says where a download went, and shows it in Finder", async () => {
     const team = fakeTeam();
     page();
-    const listen = await screen.findByRole("button", { name: "Listen" });
-    await waitFor(() => expect(listen).not.toBeDisabled());
-    fireEvent.click(listen);
-    await waitFor(() =>
-      expect(team.sent("shoal_standby").find((a) => a.action === "on")).toEqual({
-        space: "lab",
-        action: "on",
-        client: "claude-code",
-        trust: "read-only",
-      }),
-    );
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(1));
+    heard({ kind: "download", name: "清单.md", path: "/Users/ada/Downloads/清单.md", done: false, ok: true });
+    expect(await screen.findByText("Downloading 清单.md…")).toBeTruthy();
+    heard({ kind: "download", name: "清单.md", path: "/Users/ada/Downloads/清单.md", done: true, ok: true });
+    fireEvent.click(await screen.findByText("清单.md is in Downloads"));
+    await waitFor(() => expect(team.sent("team_view_reveal").length).toBe(1));
   });
 
-  it("shows the team's files, and a Markdown file as it reads", async () => {
-    fakeTeam();
-    page();
-    fireEvent.click(await screen.findByRole("tab", { name: "Files" }));
-    expect(await screen.findByText("notes")).toBeTruthy();
-    fireEvent.click(screen.getByText("plan.md"));
-    expect(await screen.findByText("Ship on Friday")).toBeTruthy();
-  });
-
-  it("shows how the work goes, and lets an admin pause it", async () => {
+  it("signs out: the pages and their cookie go first, then the session", async () => {
     const team = fakeTeam();
     page();
-    fireEvent.click(await screen.findByRole("tab", { name: "Work" }));
-    expect(await screen.findByText("In progress")).toBeTruthy();
-    const pause = await screen.findByRole("button", { name: "Pause work" });
-    await waitFor(() => expect(pause).not.toBeDisabled());
-    fireEvent.click(pause);
-    await waitFor(() => expect(team.stopped).toBe(true));
-    expect(await screen.findByRole("button", { name: "Resume work" })).toBeTruthy();
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out of the team spaces" }));
+    expect(await screen.findByRole("button", { name: "Sign in with the browser" })).toBeTruthy();
+    const order = team.calls.map(([c]) => c).filter((c) => c === "team_view_close" || c === "shoal_person_sign_out");
+    expect(order).toEqual(["team_view_close", "shoal_person_sign_out"]);
   });
 
-  it("lets the person answer what waits for them at their Personal Agent", async () => {
+  it("goes back to signing in when the site asks the pages to sign in: the session it kept ended", async () => {
     const team = fakeTeam();
     page();
-    fireEvent.click(await screen.findByRole("tab", { name: "Personal Agents" }));
-    expect(await screen.findByText("When is the review?")).toBeTruthy();
-    fireEvent.change(screen.getByRole("textbox", { name: "Reply to Grace" }), { target: { value: "Friday at ten" } });
-    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
-    await waitFor(() => expect(team.forms).toEqual([[["action", "answer"], ["reply", "5"], ["text", "Friday at ten"]]]));
-  });
-
-  it("opens a conversation nobody started as empty, and the first message starts it", async () => {
-    const team = fakeTeam();
-    page();
-    fireEvent.click(await screen.findByText("Grace"));
-    expect(await screen.findByText("No messages with Grace yet.")).toBeTruthy();
-    expect(screen.queryByText(/You have no direct messages/)).toBeNull();
-    fireEvent.change(screen.getByPlaceholderText("Message Grace"), { target: { value: "hello" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("Message Grace"), { key: "Enter" });
-    expect(await screen.findByText("hello")).toBeTruthy();
-    expect(team.direct.map((m) => m.text)).toEqual(["hello"]);
+    await waitFor(() => expect(team.sent("team_view_show").length).toBe(1));
+    heard({ kind: "signed_out" });
+    expect(await screen.findByRole("button", { name: "Sign in with the browser" })).toBeTruthy();
+    expect(team.sent("team_view_close").length).toBe(1);
   });
 });
 
-describe("mentions", () => {
-  it("are shown by the name the space gives, never inside code", () => {
-    const desk = aDesk();
-    expect(showMentions("hi @ada-claude and @grace, `@ada-claude` stays", desk)).toBe("hi @Ada's Claude and @Grace, `@ada-claude` stays");
-    expect(showMentions("@all_members heads up", desk)).toBe("@all_members heads up");
+describe("where the pages are", () => {
+  it("reads the space of a page", () => {
+    expect(spaceOf("https://shoal.club/spaces/lab/chat?room=3")).toBe("lab");
+    expect(spaceOf("https://shoal.club/spaces/%E5%AE%9E%E9%AA%8C/files")).toBe("实验");
+    expect(spaceOf("https://shoal.club/spaces/new")).toBeNull();
+    expect(spaceOf("https://shoal.club/ada")).toBeNull();
+    expect(spaceOf("not a url")).toBeNull();
   });
 
-  it("are picked up as they are typed", () => {
-    expect(mentionAt("ask @ad", 7)).toEqual({ query: "ad", start: 4 });
-    expect(mentionAt("mail a@b", 8)).toBeNull();
-    expect(mentionAt("@", 1)).toEqual({ query: "", start: 0 });
+  it("opens at the space kept, else the first, else making one", () => {
+    expect(startOf(["lab", "kitchen"], "kitchen")).toBe("/spaces/kitchen/chat");
+    expect(startOf(["lab"], "gone")).toBe("/spaces/lab/chat");
+    expect(startOf([], null)).toBe("/spaces/new");
   });
 });

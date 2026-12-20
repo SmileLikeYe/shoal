@@ -19,6 +19,7 @@ mod awake;
 // mod: tray
 mod tray;
 mod tray_panel;
+mod team_view;
 
 /// When this process was started as the terminals' session host, run as that and say how it ended.
 pub fn session_host_exit_code() -> Option<i32> {
@@ -100,6 +101,7 @@ pub fn run() {
     // a crash is written to crash.log in the data folder
     shoal_base::panic_hook::setup_panic_hook();
     let builder = tauri::Builder::default()
+        .manage(team_view::Downloads::default())
         // a second start hands its link over and brings this window forward
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             deeplink::second_instance(app, args)
@@ -219,6 +221,13 @@ pub fn run() {
             commands::link::shoal_open_workspace,
             commands::link::shoal_tasks,
             commands::link::shoal_spaces,
+            team_view::team_view_show,
+            team_view::team_view_bounds,
+            team_view::team_view_hide,
+            team_view::team_view_go,
+            team_view::team_view_url,
+            team_view::team_view_close,
+            team_view::team_view_reveal,
             commands::team::shoal_person,
             commands::team::shoal_person_sign_in,
             commands::team::shoal_person_sign_in_poll,

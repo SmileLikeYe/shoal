@@ -306,6 +306,14 @@ fn as_person(link: &Link) -> Option<Client> {
     Some(Client::new(http(&link.site), &link.site, None).as_person(kept.session))
 }
 
+/// The site and the session the app is signed in with there, for the app's own view of the site's pages: they
+/// open signed in as the person, as a browser that signed in would. `None` while the app is not signed in.
+pub fn shoal_person_session() -> Option<(String, String)> {
+    let link = current();
+    let kept = person_store().read(&link.site)?;
+    Some((link.site, kept.session.expose().to_string()))
+}
+
 /// `shoal_person`: who the app is signed in as on this computer's site, if anyone.
 pub fn shoal_person() -> crate::person::Person {
     crate::person::person(&current().site, &person_store())

@@ -115,6 +115,24 @@
       "first": "还没有和 {{name}} 的消息。",
       "deleted": "已删除",
       "placeholder": "发给 {{name}}"
+    },
+    "computer": {
+      "title": "本机",
+      "none": "这台电脑上的 agent 都不在这个空间。先用 shoal 命令登录一个，再把它加进空间。",
+      "start": "开始监听",
+      "stop": "停止",
+      "off": "本机没在监听：@ 它的消息会等它上线。",
+      "readOnly": "只读",
+      "full": "完全信任",
+      "doing": "正在处理 {{type}}",
+      "doingPrompt": "正在往会话里投递",
+      "queued_one": "排队 {{count}} 条",
+      "queued_other": "排队 {{count}} 条",
+      "mapped_one": "映射了 {{count}} 个会话",
+      "mapped_other": "映射了 {{count}} 个会话",
+      "trustFull": "完全信任：允许团队在本机选定的目录里使用它的工具",
+      "delivery": "把群里的 @ 打进 app 里的终端",
+      "deliveryHint": "映射到群的会话如果在 app 的终端里跑，群里 @ 它的消息会直接打进那个终端，就像你粘贴进去一样。"
     }
   }
 }

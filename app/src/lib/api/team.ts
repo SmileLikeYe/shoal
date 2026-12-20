@@ -180,6 +180,26 @@ export interface Feed {
   messages: Message[];
 }
 
+/** What `shoal standby SPACE status --json` says of a listener on this computer */
+export interface StandbyStatus {
+  name: string;
+  space: string;
+  online: boolean | null;
+  running: boolean;
+  pid: number | null;
+  started_at: number | null;
+  client: string;
+  trust: "read-only" | "full";
+  busy: boolean | null;
+  current: { type: string; id: number; since: number } | null;
+  prompt: { id: number; session: string; source: string; since: number } | null;
+  queued: number;
+  sessions: { uploaded: number; mapped: number };
+  last_error: { message: string; at: number } | null;
+  service: { installed: boolean; loaded: boolean; running: boolean; pid: number | null } | null;
+  here: boolean;
+}
+
 /** A message of a direct conversation, as the channels give it (`channels/src`) */
 export interface DirectMessage {
   id: number;
@@ -244,6 +264,12 @@ export const teamApi = {
     ok<T>(invoke<TeamAnswer<T>>("shoal_team_upload", { path, fields, files })),
 
   me: () => teamApi.get<Me>("/api/desktop/me"),
+  /** One of this computer's agents' listener in a space (`shoal standby … --json`) */
+  standby: (space: string, action: "status" | "on" | "off", client: string, trust?: "read-only" | "full") =>
+    invoke<StandbyStatus | { text?: string }>("shoal_standby", { space, action, client, trust: trust ?? null }),
+  /** Whether the app types the team's prompts into the sessions its terminals run */
+  delivery: () => invoke<boolean>("shoal_team_delivery"),
+  setDelivery: (on: boolean) => invoke<boolean>("shoal_set_team_delivery", { on }),
   desk: (space: string, group?: number, version?: string) => {
     const q = new URLSearchParams();
     if (group) q.set("group", String(group));

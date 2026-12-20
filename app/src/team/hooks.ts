@@ -137,6 +137,8 @@ export function useDesk(space: string | null, group?: number) {
     },
     refetchInterval: visible ? DESK_POLL_MS : DESK_IDLE_MS,
     retry: (n, e) => !(e instanceof TeamError && e.status < 500) && n < 2,
+    // another room of the same space: what was shown stays until its reading comes
+    placeholderData: (previous) => (previous?.space.login === space ? previous : undefined),
   });
 }
 

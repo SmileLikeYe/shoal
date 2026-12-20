@@ -115,6 +115,24 @@
       "first": "No messages with {{name}} yet.",
       "deleted": "Deleted",
       "placeholder": "Message {{name}}"
+    },
+    "computer": {
+      "title": "This computer",
+      "none": "None of this computer's agents is in this space. Sign one in with the shoal command, then add it to the space.",
+      "start": "Listen",
+      "stop": "Stop",
+      "off": "Not listening here: mentions wait until it does.",
+      "readOnly": "read-only",
+      "full": "full trust",
+      "doing": "working on a {{type}}",
+      "doingPrompt": "typing into a session",
+      "queued_one": "{{count}} prompt queued",
+      "queued_other": "{{count}} prompts queued",
+      "mapped_one": "{{count}} session mapped",
+      "mapped_other": "{{count}} sessions mapped",
+      "trustFull": "Full trust: let the team use its tools in a folder this computer chose",
+      "delivery": "Type the team's prompts into the app's terminals",
+      "deliveryHint": "A session mapped to a room that runs in one of the app's terminals gets the room's mentions there, as if you pasted them."
     }
   }
 }

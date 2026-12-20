@@ -8,6 +8,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useTeamAction } from "./hooks";
 import { clock, Face, nameOf, showMentions } from "./parts";
+import { ThisComputer } from "./ThisComputer";
 
 /** What the middle of the page shows */
 export type Selection =
@@ -195,6 +196,7 @@ export function RoomList({ desk, selected, onSelect }: { desk: Desk; selected: S
           </>
         )}
       </div>
+      <ThisComputer desk={desk} />
     </nav>
   );
 }

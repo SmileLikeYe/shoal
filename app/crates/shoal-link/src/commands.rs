@@ -381,6 +381,25 @@ pub fn shoal_team_url(path: String) -> Result<String, String> {
     Ok(format!("{}{path}", current().site))
 }
 
+/// `shoal_standby`: the listener of one of this computer's agents in a team space: read, turned on or off.
+pub fn shoal_standby(space: String, action: String, client: String, trust: Option<String>) -> Result<serde_json::Value, String> {
+    computer_kit().standby(&space, &action, &client, trust.as_deref())
+}
+
+/// `shoal_team_delivery`: whether the app types the team's prompts into the sessions its terminals run.
+pub fn shoal_team_delivery() -> bool {
+    crate::deliver::is_on(&data())
+}
+
+/// `shoal_set_team_delivery`: the person's own switch for it; off, the listener is told no session runs here.
+pub fn shoal_set_team_delivery(on: bool) -> Result<bool, String> {
+    crate::deliver::set_on(&data(), on)?;
+    if !on {
+        crate::deliver::Handoff::under(&home()).withdraw();
+    }
+    Ok(on)
+}
+
 /// This computer's name as the command gives it, where it has not signed in yet: the hostname's first part.
 fn device_name() -> String {
     let host = std::process::Command::new("hostname").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();

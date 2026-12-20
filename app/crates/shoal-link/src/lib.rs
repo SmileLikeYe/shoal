@@ -17,4 +17,5 @@ pub mod report;
 pub mod site;
 pub mod story;
 pub mod team;
+pub mod deliver;
 pub mod workspace;

@@ -54,6 +54,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     // setup: terminals
     commands::terminals::setup(app.handle());
+    commands::team::setup(app.handle());
     // setup: clients
     // setup: sources
     commands::sources::setup(app.handle());
@@ -226,6 +227,9 @@ pub fn run() {
             commands::team::shoal_team_upload,
             commands::team::shoal_team_blob,
             commands::team::shoal_team_url,
+            commands::team::shoal_standby,
+            commands::team::shoal_team_delivery,
+            commands::team::shoal_set_team_delivery,
             commands::link::shoal_task,
             commands::link::shoal_job_folder,
             commands::link::shoal_start_job,

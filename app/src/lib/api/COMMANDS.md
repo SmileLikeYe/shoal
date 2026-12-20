@@ -118,6 +118,17 @@ its TS types (`src/lib/api/*.ts`, `src/types*.ts`). `—` is no arguments.
 | `shoal_report_log` | `lib/api/shoal.ts` | — | `ReportEntry[]` |
 | `shoal_report_now` | `lib/api/shoal.ts` | — | `ReportEntry[]` |
 | `shoal_said` | `lib/api/shoal.ts` | — | `SaidLine[]`: `{ text, at, login, task, session, cwd }`, newest first |
+| `shoal_person` | `lib/api/team.ts` | — | `Person`: `{ site, login }`, `login` null while the app is not signed in as its person |
+| `shoal_person_sign_in` | `lib/api/team.ts` | — | `SignInAsked`: `{ userCode, verificationUri, expiresIn }`, the code the person approves in the browser |
+| `shoal_person_sign_in_poll` | `lib/api/team.ts` | — | `SignInAnswer`: `{ state: "pending" \| "approved" \| "declined" \| "lapsed", login? }`; approved, the session is in the keychain |
+| `shoal_person_sign_out` | `lib/api/team.ts` | — | — (the site ends the session; it is forgotten here) |
+| `shoal_set_team_delivery` | `lib/api/team.ts` | `{ on }` | `boolean` |
+| `shoal_standby` | `lib/api/team.ts` | `{ space, action: "status" \| "on" \| "off", client: "codex" \| "claude-code", trust: "read-only" \| "full" \| null }` | `StandbyStatus` for `status`, the command's `data` otherwise |
+| `shoal_team_blob` | `lib/api/team.ts` | `{ path }` | `string`: a `data:` URL, at most 20 MB |
+| `shoal_team_delivery` | `lib/api/team.ts` | — | `boolean`: whether the app types the team's prompts into its terminals (off until the person turns it on) |
+| `shoal_team_request` | `lib/api/team.ts` | `{ ask: { method, path, json, form } }`, `path` a team space's (`/api/spaces/`, `/api/team-inbox/`, `/api/desktop/`, `/channels/api/`, `/spaces/`) | `TeamAnswer`: `{ status, json, text, location }`; `status` 401 with `{ signed_out: true }` once the site ended the session |
+| `shoal_team_upload` | `lib/api/team.ts` | `{ path, fields: [name, value][], files: { field, path }[] }` | `TeamAnswer`; 25 MB in all |
+| `shoal_team_url` | `lib/api/team.ts` | `{ path }` | `string`: the site's address for it |
 | `shoal_spaces` | `lib/api/shoal.ts` | — | `ShoalSpace[]` |
 | `shoal_start_job` | `lib/api/shoal.ts` | `{ login, task, budgetMinutes: terms.budgetMinutes ?? null, sandbox: terms.sandbox ?? false, hand: terms.hand ?? "take", say: terms.say?.trim() \|\| null, }` | `{ id: string; brings?: string[] }` |
 | `shoal_task` | `lib/api/shoal.ts` | `{ repository, number, hand }` | `ShoalTask` |

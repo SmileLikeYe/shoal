@@ -438,3 +438,42 @@ else if (cmd === 'delete-buffer') rmSync(dir + '/buf-' + arg('-b'), { force: tru
     await done
   } finally { pane.kill() }
 })
+
+test('a session in the desktop app\'s terminal is handed to the app, which types it and answers; a stale or closed app is passed over', async () => {
+  const s = await import('../src/sessions.js')
+  const dir = s.APP_DIR(), terminals = join(dir, 'terminals.json')
+  mkdirSync(join(dir, 'prompts'), { recursive: true })
+  writeFileSync(terminals, JSON.stringify({ pid: process.pid, updated_at: Date.now(), sessions: [{ session: 'sess-1', terminal: 't1', app: 'claude' }] }))
+  assert.deepEqual(s.appTerminal('sess-1'), { session: 'sess-1', terminal: 't1', app: 'claude' })
+  assert.equal(s.appTerminal('sess-2'), null)
+  // the app takes what is handed to it and says it typed it
+  const typed = []
+  const app = setInterval(() => {
+    for (const f of listDir(join(dir, 'prompts'))) {
+      if (f.endsWith('.ack.json')) continue
+      const p = JSON.parse(readFileSync(join(dir, 'prompts', f), 'utf8'))
+      if (typed.some(x => x.id === p.id)) continue
+      typed.push(p)
+      writeFileSync(join(dir, 'prompts', p.id + '.ack.json'), JSON.stringify({ state: p.text === 'fail' ? 'error' : 'typed' }))
+    }
+  }, 20)
+  try {
+    assert.equal(await s.appSend('sess-1', 'Look at room 7', { pollMs: 10 }), true)
+    assert.equal(typed[0].session, 'sess-1')
+    assert.equal(typed[0].text, 'Look at room 7')
+    assert.equal(await s.appSend('sess-1', 'fail', { pollMs: 10 }), false)
+  } finally { clearInterval(app) }
+  // nothing is left behind, and an app that stopped answering is waited for no longer than asked
+  assert.deepEqual(listDir(join(dir, 'prompts')), [])
+  assert.equal(await s.appSend('sess-1', 'nobody', { timeout: 60, pollMs: 10 }), false)
+  assert.deepEqual(listDir(join(dir, 'prompts')), [])
+  // a reading older than fifteen seconds, or from a process that ended, says nothing
+  writeFileSync(terminals, JSON.stringify({ pid: process.pid, updated_at: Date.now() - 60_000, sessions: [{ session: 'sess-1' }] }))
+  assert.equal(s.appTerminal('sess-1'), null)
+  writeFileSync(terminals, JSON.stringify({ pid: 2 ** 22 + 17, updated_at: Date.now(), sessions: [{ session: 'sess-1' }] }))
+  assert.equal(s.appTerminal('sess-1'), null)
+})
+
+function listDir(dir) {
+  return existsSync(dir) ? execFileSync('ls', [dir], { encoding: 'utf8' }).split('\n').filter(Boolean) : []
+}

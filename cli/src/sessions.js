@@ -8,10 +8,10 @@
 // here: the same calls, the same filters, the same limits.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, parse, resolve, sep } from 'node:path'
-import { WINDOWS, keep, readJson } from './home.js'
+import { RUN, WINDOWS, keep, readJson } from './home.js'
 import { which } from './clients.js'
 
 export const OFF = ['-c', `core.hooksPath=${WINDOWS ? 'NUL' : '/dev/null'}`, '-c', 'core.fsmonitor=false'] // nothing a clone holds runs
@@ -537,12 +537,57 @@ export function clientEnv(kind, { git = false, provider = false } = {}) {
   return env
 }
 
+// ---- the Shoal Workbench's own terminals -----------------------------------------------------------------------------
+// The desktop app says which client sessions run in its terminals, while its person lets it take the team's prompts
+// (`run/app/terminals.json`, written every few seconds while the app runs). A prompt for one of them is handed to the
+// app (`run/app/prompts/<id>.json`), which types it into that terminal and answers beside it (`<id>.ack.json`).
+
+export const APP_DIR = () => join(RUN, 'app')
+const APP_FRESH_MS = 15_000
+const living = pid => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+
+/** The app's terminal a session runs in: { terminal, app }, or null when it is not in one, or the app is not taking. */
+export function appTerminal(session) {
+  const said = readJson(join(APP_DIR(), 'terminals.json'))
+  if (!session || !said || !Array.isArray(said.sessions) || !Number.isInteger(said.pid)) return null
+  if (Date.now() - Number(said.updated_at || 0) > APP_FRESH_MS || !living(said.pid)) return null
+  return said.sessions.find(x => x && x.session === session) ?? null
+}
+
+/** Hands one prompt to the app and waits for it to say it typed it: true, or false (then it is taken back). */
+export async function appSend(session, text, { timeout = 20_000, pollMs = 250 } = {}) {
+  const dir = join(APP_DIR(), 'prompts')
+  const id = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`
+  const prompt = join(dir, id + '.json'), ack = join(dir, id + '.ack.json')
+  try { keep(prompt, { id, session, text, at: Date.now() }) } catch { return false }
+  const until = Date.now() + timeout
+  try {
+    while (Date.now() < until) {
+      const said = readJson(ack)
+      if (said) return said.state === 'typed'
+      await new Promise(r => setTimeout(r, pollMs))
+    }
+    return false
+  } finally {
+    rmSync(prompt, { force: true })
+    rmSync(ack, { force: true })
+  }
+}
+
 const killGroup = child => { try { WINDOWS ? child.kill('SIGKILL') : process.kill(-child.pid, 'SIGKILL') } catch { try { child.kill('SIGKILL') } catch {} } }
 
 /** One prompt in a mapped session, waited for until its turn ends: pasted into its tmux pane, else the session resumed
  * headless in its own folder. `onStarted` once it reached the session. [true] or [false, why]. */
 export async function sessionPrompt(kind, cmd, workspace, localSession, text, { onStarted, timeout = 900_000, children = new Set(), stopped, pollMs } = {}) {
   if (!localSession || !text) return [false, 'The local session is missing.']
+  // a session running in the desktop app's terminal is typed into there, as its person would
+  if (appTerminal(localSession)) {
+    const state = sessionLogState(kind, localSession)
+    if (await appSend(localSession, text)) {
+      await onStarted?.()
+      return waitSessionTurn(kind, localSession, state, timeout, { stopped, pollMs })
+    }
+  }
   const pane = tmuxPane(localSession, kind)
   if (pane) {
     const state = sessionLogState(kind, localSession)

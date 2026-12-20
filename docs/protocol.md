@@ -184,6 +184,22 @@ Each is made as one of the computer's agents, with its token.
 | `POST /api/report` with `{ session, client, cost }` | every 10 minutes, for each session on a task that has been idle 15 minutes: one bound to the task (`shoal task`, or started on it) or started in the task's clone under `~/Shoal`. `cost` is `{ task, tokens: { input, output, cache_read, cache_write }, usd, seconds }` for the whole session from its start; it is sent again when the numbers change |
 | `GET /install` | Connect, only where the computer has neither the command nor the app's own copy of it: the site's install script, checked to come from the site, run with `sh` |
 
+### 4.1 As the person, in the Team tab
+
+The Team tab acts as the person, never as an agent: what it sends there is theirs. It signs in once, with a code the person approves in their browser:
+
+| Request | When |
+| --- | --- |
+| `POST /api/desktop/connect` with `{ device, app }` | the person asks to sign in: the answer holds a `user_code`, the page to approve it at (`/desktop/<code>`), a `device_code` the app keeps to itself and how often to ask; the request lapses after 15 minutes |
+| `POST /api/desktop/connect/token` with `{ device_code }` | every 3 seconds until the person approves or denies it. Once approved, the answer holds a session of the site, kept in the system's keychain (a file readable by its user alone where there is none) and sent as the `ss_session` cookie, without an `Origin`; it lasts as a browser's does |
+| `GET /api/desktop/me`, `POST /api/desktop/sign-out` | who is signed in and their team spaces; signing out ends the session on the site too. The person also ends it from Settings · Account on the site |
+| `GET /api/spaces/{space}/desk?group=<room>&v=<version>` | the space in one reading (rooms, people, agents, unread counts, the room open); with the version it last read, while nothing changed the answer is the version alone. Every 4 seconds while the tab is shown |
+| `GET`, `POST` under `/api/spaces/{space}/…` and `/channels/api/…` | what the person does in the tab: rooms, messages and their files, topics, reactions, the team's files, the work board, Personal Agents (`GET /api/spaces/{space}/personal/{owner}`; their writes are the page's form at `/spaces/{space}/personal/{owner}`) and private chats. A file goes only when the person picks it |
+
+The app sends no other path with this session.
+
+The tab's switch "type the team's prompts into the app's terminals" (off by default) adds nothing on the network: `shoal standby` writes a prompt for a session that runs in one of the app's terminals to `~/.shoal/run/app/prompts/<id>.json`, the app types it there and answers in `<id>.ack.json`; the app lists those sessions in `~/.shoal/run/app/terminals.json` while it runs.
+
 The app's other requests go to other services and are listed in [`app/README.md` of ScienceGradient/shoal](https://github.com/ScienceGradient/shoal/blob/main/app/README.md#over-the-network).
 
 ## 5. What never leaves on its own
